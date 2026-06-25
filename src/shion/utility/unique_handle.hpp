@@ -13,7 +13,7 @@
 #	include <shion/utility/optional.hpp>
 #endif
 
-SHION_EXPORT namespace SHION_NAMESPACE {
+namespace SHION_NAMESPACE {
 
 inline namespace utility {
 
@@ -22,7 +22,7 @@ inline namespace utility {
  *
  * Upon moving this object, its state will be set to non-owning.
  */
-template <typename T, auto Release>
+SHION_EXPORT template <typename T, auto Release>
 class unique_handle {
 public:
 	constexpr unique_handle() = default;
@@ -190,13 +190,15 @@ private:
 	std::decay_t<T> _handle;
 };
 
-template <typename T, auto Deleter = std::default_delete<T>{}>
+SHION_EXPORT template <typename T, auto Deleter = std::default_delete<T>{}>
 using unique_ptr = unique_handle<std::add_pointer_t<T>, Deleter>;
 
-template <typename T>
+SHION_EXPORT template <typename T>
 using unique_value = unique_handle<T, std::nullopt>;
 
-using unique_flag = unique_value<bool>;
+SHION_EXPORT using unique_flag = unique_value<bool>;
+
+SHION_EXPORT_START
 
 template <typename T, std::equality_comparable_with<T> U, auto R1, auto R2>
 requires (!std::is_pointer_v<T> && !std::is_pointer_v<U>)
@@ -270,7 +272,44 @@ constexpr auto operator<=>(std::nullptr_t, unique_handle<T, R> const &rhs) noexc
 	return false <=> rhs.has_value();
 }
 
+SHION_EXPORT_END
+
 }
+
+template <typename T>
+	requires (std::constructible_from<std::remove_reference_t<T>> && std::movable<std::remove_reference_t<T>>)
+constexpr void release(T&& value) noexcept(
+	std::is_nothrow_constructible_v<std::remove_reference_t<T>> && std::is_nothrow_move_assignable_v<std::remove_reference_t<T>>
+)
+{
+	value = T{};
+}
+
+template <typename T>
+constexpr void release(T*& value) noexcept(std::is_nothrow_destructible_v<T>)
+{
+	delete std::exchange(value, nullptr);
+}
+
+namespace detail
+{
+
+template <typename T>
+concept has_adl_release = (std::is_class_v<T> || std::is_enum_v<T>) && requires (T&& t)
+{
+	release(std::forward<T>(t));
+};
+
+template <typename T>
+concept has_shion_release = requires (T&& t)
+{
+	SHION_NAMESPACE::release(std::forward<T>(t));
+};
+
+}
+
+SHION_EXPORT template <typename T>
+concept releasable = detail::has_adl_release<T> || detail::has_shion_release<T>;
 
 }
 
