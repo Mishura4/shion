@@ -261,6 +261,20 @@ concept dynamic_size_container =
 SHION_EXPORT template <typename T>
 concept appendable_range = std::ranges::range<T> && dynamic_size_container<T>;
 
+namespace detail
+{
+
+template <typename T>
+concept boolean_testable_impl = std::convertible_to<T, bool>;
+
+}
+
+SHION_EXPORT template <typename T>
+concept boolean_testable = detail::boolean_testable_impl<T> && requires (T&& t)
+{
+	{ !std::forward<T>(t) } -> detail::boolean_testable_impl;
+};
+
 }
 
 #endif
