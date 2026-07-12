@@ -37,4 +37,3 @@ import std;
 #include "shion/common/literals.hpp"
 #include "shion/common/exception.hpp"
 #include "shion/common/tools.hpp"
-#include "shion/common/storage.hpp"

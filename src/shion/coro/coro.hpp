@@ -50,15 +50,6 @@ namespace std_coroutine = std;
 template <typename T = void>
 using coro_handle = std_coroutine::coroutine_handle<T>;
 
-template <typename T>
-void release(coro_handle<T>& handle)
-{
-	if (!handle)
-		return;
-
-	std::exchange(handle, nullptr).destroy();
-}
-
 #ifndef _DOXYGEN_
 /**
  * @brief Concept to check if a type has a useable `operator co_await()` member
@@ -147,6 +138,24 @@ template <typename T>
 using awaitable_result = decltype(co_await_resolve(std::declval<T>()).await_resume());
 
 } // namespace detail
+
+template <typename T>
+void destroy(detail::coro_handle<T>& handle)
+{
+	if (!handle)
+		return;
+	
+	std::exchange(handle, nullptr).destroy();
+}
+
+template <typename T>
+void destroy(detail::coro_handle<T>&& handle)
+{
+	if (!handle)
+		return;
+
+	std::exchange(handle, nullptr).destroy();
+}
 
 SHION_EXPORT template <typename Reference = void, typename Value = void>
 class async;

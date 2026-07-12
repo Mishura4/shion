@@ -106,17 +106,15 @@ struct promise_traits<T>
 };
 
 template <typename Ref, typename PromiseAccessor>
-class basic_awaitable : protected detail::coro::promise_state_accessor<PromiseAccessor>
+class basic_awaitable : protected PromiseAccessor
 {
 protected:
 	template <typename T>
 	using internal_reference = decltype(std::declval<T>().get_promise_state().get_value());
-	using state_holder = std::remove_cvref_t<PromiseAccessor>;
-	using state_accessor = detail::coro::promise_state_accessor<PromiseAccessor>;
-	using promise_state = typename state_accessor::promise_state;
+	using state_holder = PromiseAccessor;
+	using typename state_holder::promise_state;
 	
 public:
-	using promise_type = state_holder;
 	using value_type = std::remove_cvref_t<Ref>;
 	using reference = std::conditional_t<
 		std::is_reference_v<Ref>, Ref, std::add_lvalue_reference_t<Ref>
@@ -139,41 +137,34 @@ public:
 	constexpr auto operator=(const basic_awaitable&) noexcept -> basic_awaitable& = delete;
 	constexpr auto operator=(basic_awaitable&&) noexcept -> basic_awaitable& = default;
 
-	static constexpr bool is_nothrow_ready = noexcept(std::declval<state_accessor&>().ready());
-	static constexpr bool is_nothrow_suspend = is_nothrow_ready && noexcept(std::declval<state_accessor&>().await(detail::coro_handle{}));
+	static constexpr bool is_nothrow_ready = noexcept(std::declval<state_holder&>().ready());
+	static constexpr bool is_nothrow_suspend = is_nothrow_ready && noexcept(std::declval<state_holder&>().await(detail::coro_handle{}));
 	static constexpr bool is_nothrow_resume = false; // TODO
 
-	explicit constexpr basic_awaitable(state_accessor&& accessor)
-		noexcept(std::is_nothrow_constructible_v<state_accessor, state_accessor&&>) :
-		state_accessor(std::forward<state_accessor>(accessor))
-	{
-	}
-
-	explicit constexpr basic_awaitable(state_holder&& holder)
-		noexcept(std::is_nothrow_constructible_v<state_accessor, state_holder&&>)
-		requires (std::constructible_from<state_accessor, state_holder>) :
-		state_accessor(std::forward<state_holder>(holder))
+	explicit constexpr basic_awaitable(state_holder&& accessor)
+		noexcept(std::is_nothrow_constructible_v<state_holder, state_holder&&>) :
+		state_holder(std::forward<state_holder>(accessor))
 	{
 	}
 
 	constexpr bool valid() const noexcept
 	{
-		return state_accessor::is_valid_state();
+		return state_holder::is_valid_state();
 	}
 	
 	constexpr bool await_ready() const noexcept(is_nothrow_ready)
 	{
-		return state_accessor::get_promise_state().ready();
+		return state_holder::get_promise_state().ready();
 	}
 	
 	template <typename Other>
 	[[nodiscard]] constexpr auto await_suspend(std::coroutine_handle<Other> suspended_coroutine) noexcept(is_nothrow_suspend) -> decltype(auto)
 	{
-		return state_accessor::get_promise_state().await(suspended_coroutine);
+		return state_holder::get_promise_state().await(suspended_coroutine);
 	}
 
 	constexpr auto get() & -> decltype(auto)
-		requires (explicitly_convertible_to<internal_reference<state_accessor&>, reference>)
+		requires (explicitly_convertible_to<internal_reference<state_holder&>, reference>)
 	{
 		SHION_ASSERT(valid());
 		if (!await_ready())
@@ -182,7 +173,7 @@ public:
 	}
 
 	constexpr auto get() const& -> decltype(auto)
-		requires (explicitly_convertible_to<internal_reference<state_accessor const&>, reference>)
+		requires (explicitly_convertible_to<internal_reference<state_holder const&>, reference>)
 	{
 		SHION_ASSERT(this->valid());
 		if (!this->await_ready())
@@ -191,7 +182,7 @@ public:
 	}
 
 	constexpr auto get() && -> decltype(auto)
-		requires (explicitly_convertible_to<internal_reference<state_accessor &&>, reference>)
+		requires (explicitly_convertible_to<internal_reference<state_holder &&>, reference>)
 	{
 		SHION_ASSERT(valid());
 		if (!await_ready())
@@ -200,7 +191,7 @@ public:
 	}
 
 	constexpr auto get() const&& -> decltype(auto)
-		requires (explicitly_convertible_to<internal_reference<state_accessor const&&>, reference>)
+		requires (explicitly_convertible_to<internal_reference<state_holder const&&>, reference>)
 	{
 		SHION_ASSERT(valid());
 		if (!await_ready())
@@ -209,26 +200,26 @@ public:
 	}
 	
 	constexpr auto await_resume() & noexcept(is_nothrow_resume) -> reference
-		requires (explicitly_convertible_to<internal_reference<state_accessor&>, reference>)
+		requires (explicitly_convertible_to<internal_reference<state_holder&>, reference>)
 	{
 		SHION_ASSERT(await_ready());
-		return static_cast<reference>(_resume(state_accessor::get_promise_state()));
+		return static_cast<reference>(_resume(state_holder::get_promise_state()));
 	}
 	
 	constexpr auto await_resume() const& noexcept(is_nothrow_resume) -> const_reference
-		requires (explicitly_convertible_to<internal_reference<state_accessor const&>, reference>)
+		requires (explicitly_convertible_to<internal_reference<state_holder const&>, reference>)
 	{
-		return static_cast<const_reference>(_resume(state_accessor::get_promise_state()));
+		return static_cast<const_reference>(_resume(state_holder::get_promise_state()));
 	}
 	
 	constexpr auto await_resume() && noexcept(is_nothrow_resume) -> rvalue_reference
-		requires (explicitly_convertible_to<internal_reference<state_accessor &&>, reference>)
+		requires (explicitly_convertible_to<internal_reference<state_holder &&>, reference>)
 	{
 		return static_cast<rvalue_reference>(_resume(std::move(*this).state_accessor::get_promise_state()));
 	}
 	
 	constexpr auto await_resume() const&& noexcept(is_nothrow_resume) -> const_rvalue_reference
-		requires (explicitly_convertible_to<internal_reference<state_accessor const&&>, reference>)
+		requires (explicitly_convertible_to<internal_reference<state_holder const&&>, reference>)
 	{
 		return static_cast<const_rvalue_reference>(_resume(std::move(*this).state_accessor::get_promise_state()));
 	}
@@ -275,10 +266,10 @@ private:
 };
 
 SHION_EXPORT template <typename Ref, typename Promise>
-class basic_coroutine : public basic_awaitable<Ref, std::coroutine_handle<Promise>>
+class basic_coroutine : public basic_awaitable<Ref, detail::coro::promise_state_owner<std::coroutine_handle<Promise>>>
 {
 private:
-	using base = basic_awaitable<Ref, std::coroutine_handle<Promise>>;
+	using base = basic_awaitable<Ref, detail::coro::promise_state_owner<std::coroutine_handle<Promise>>>;
 
 public:
 	using promise_type = Promise;

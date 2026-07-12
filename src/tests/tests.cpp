@@ -68,6 +68,7 @@ std::vector<test_suite> init() {
 	SHION_MAKE_TEST(async, async_await);
 	SHION_MAKE_TEST(async, async_move);
 	SHION_MAKE_TEST(async, async_destruction);
+	SHION_MAKE_TEST(async, async_dangling);
 
 	auto& io = ret.emplace_back("I/O");
 	io.make_test("serializer_helper with fundamental types", &serializer_helper_fundamental);

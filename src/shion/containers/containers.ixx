@@ -47,7 +47,6 @@ extern "C++" {
 #endif
 
 #include "shion/containers/hive.hpp"
-#include "shion/containers/concurrent_flush.hpp"
 
 #if SHION_EXTERN_MODULES
 }

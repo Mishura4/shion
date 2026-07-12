@@ -2,8 +2,8 @@
 // Created by miuna on 3/31/2026.
 //
 
-#ifndef SHION_CORO_PROMISE_HPP_
-#define SHION_CORO_PROMISE_HPP_
+#ifndef SHION_PROMISE_HPP_
+#define SHION_PROMISE_HPP_
 
 #include <shion/common/defines.hpp>
 
@@ -19,19 +19,60 @@
 #include <shion/meta/type_traits.hpp>
 #include <shion/utility/optional.hpp>
 #include <shion/coro/coro.hpp>
-#include <shion/coro/state_machine.hpp>
 #endif
 
 namespace SHION_NAMESPACE
 {
 
-inline namespace coro
+namespace coro
 {
+
+SHION_EXPORT template <typename Controller, typename Ref, typename Value, typename YieldRef = void, typename YieldValue = void>
+class basic_coro_promise;
+
+SHION_EXPORT template <typename Controller, typename Value, typename Carry, template <typename> typename StateHolder = std::in_place_type_t>
+struct basic_promise;
+
+SHION_EXPORT template <typename Controller>
+class suspend_and_continue
+{
+public:
+	constexpr suspend_and_continue(Controller& handler) noexcept : self(&handler)
+	{
+	}
+	
+	constexpr ~suspend_and_continue()
+	{
+		if (auto awaiter = self->release_awaiter())
+		{
+			awaiter.resume(); // terminates if it throws, intended
+		}
+	}
+
+	constexpr static bool await_ready() noexcept { return false; }
+	constexpr auto        await_suspend(detail::coro_handle<>) const noexcept -> detail::coro_handle<>
+	{
+		if (auto awaiter = self->release_awaiter())
+			return awaiter;
+		else
+			return std::noop_coroutine();
+	}
+	constexpr static void await_resume() noexcept {}
+	constexpr static void finalize() noexcept {}
+
+private:
+	Controller* self;
+};
+
+SHION_EXPORT template <typename Ref, typename Value = void>
+class co_awaitable;
 
 }
 
 namespace detail::coro
 {
+
+using namespace SHION_NAMESPACE::coro;
 
 /**
  * @brief State of a promise
@@ -68,24 +109,39 @@ enum state_flags {
 	sf_broken = 0b0010000
 };
 
-template <typename Controller, typename Value, typename ValueRef, typename Carry, typename CarryRef>
-struct promise_storage_base : public basic_result<wrapper<Value, ValueRef>, wrapper<Carry, CarryRef>>
+template <typename Controller, typename Value, typename Carry>
+struct promise_state_base : public Controller, public basic_result<shion::storage<Value>, shion::storage<Carry>>
 {
-	SHION_NO_UNIQUE_ADDRESS Controller controller;
+	using result_type = basic_result<shion::storage<Value>, shion::storage<Carry>>;
+	using value_storage = shion::storage<Value>;
+	using carry_storage = shion::storage<Carry>;
 	
-	using value_storage = wrapper<Value, ValueRef>;
-	using carry_storage = wrapper<Carry, CarryRef>;
-	
-	constexpr bool ready() noexcept
+	constexpr auto emplace_exception(std::exception_ptr ex) noexcept
 	{
-		return !this->empty();
+		if constexpr (requires { this->acquire_set_exception(*this); })
+		{
+			auto handle = this->acquire_set_exception(*this);
+			this->result_type::set_exception(std::move(ex));
+			return handle;
+		}
+		else
+		{
+			auto handle = this->acquire_set_value(*this);
+			this->result_type::set_exception(std::move(ex));
+			return handle;
+		}
+	}
+	
+	constexpr bool ready() const noexcept
+	{
+		return Controller::ready() && !this->empty();
 	}
 };
 
-template <typename Controller, typename Value, typename ValueRef, typename Carry, typename CarryRef>
-struct promise_value_layer : public promise_storage_base<Controller, Value, ValueRef, Carry, CarryRef>
+template <typename Controller, typename Value, typename Carry>
+struct promise_value_layer : public promise_state_base<Controller, Value, Carry>
 {
-	using typename promise_storage_base<Controller, Value, ValueRef, Carry, CarryRef>::value_storage;
+	using typename promise_state_base<Controller, Value, Carry>::value_storage;
 	using value_type = typename value_storage::value_type;
 	using value_reference = typename value_storage::reference;
 	using value_expr_type = value_type;
@@ -94,47 +150,16 @@ struct promise_value_layer : public promise_storage_base<Controller, Value, Valu
 	
 	template <typename... Args>
 	inline static constexpr bool is_nothrow_set_value =
-		noexcept(std::declval<Controller&>().acquire_set_value(std::declval<promise_value_layer&>()).finalize())
+		noexcept(std::declval<Controller&>().acquire_set_value(std::declval<promise_value_layer&>()))
 		&& std::is_nothrow_constructible_v<value_storage, Args...>;
 	
-	constexpr auto set_value(value_type&& value) noexcept(is_nothrow_set_value<value_type&&>)
-		requires (std::is_move_constructible_v<value_type>)
-	{
-		return this->template emplace_value(std::move(value));
-	}
-	
-	constexpr auto set_value(std::add_const_t<value_type>& value) noexcept(is_nothrow_set_value<std::add_const_t<value_type>&>)
-		requires (std::is_copy_constructible_v<value_type>)
-	{
-		return this->template emplace_value(value);
-	}
-	
-	constexpr auto return_value(value_expr_move value) noexcept(is_nothrow_set_value<value_expr_move>)
-		requires (std::is_move_constructible_v<value_type>)
-	{
-		return this->template emplace_value(std::move(value));
-	}
-	
-	constexpr auto return_value(value_expr_copy value) noexcept(is_nothrow_set_value<value_expr_copy>)
-		requires (std::is_copy_constructible_v<value_type>)
-	{
-		return this->template emplace_value(value);
-	}
-	
-	template <typename Expr>
-	constexpr auto return_value(Expr&& value) noexcept(is_nothrow_set_value<Expr>)
-		requires (std::is_constructible_v<value_type, Expr>)
-	{
-		return this->template emplace_value(std::forward<Expr>(value));
-	}
-	
 	template <typename... Args>
-	constexpr void emplace_value(Args&&... args) noexcept(is_nothrow_set_value<Args...>)
-		requires (std::constructible_from<value_storage, Args...>)
+	constexpr auto emplace_value(Args&&... args) noexcept(is_nothrow_set_value<Args...>)
+		requires (std::constructible_from<Value, Args...>)
 	{
-		auto handle = this->controller.acquire_set_value(*this);
+		auto handle = this->acquire_set_value(*this);
 		this->template emplace<0>(std::forward<Args>(args)...);
-		handle.finalize();
+		return handle;
 	}
 	
 	constexpr bool has_value() const noexcept
@@ -167,102 +192,27 @@ struct promise_value_layer : public promise_storage_base<Controller, Value, Valu
 	}
 };
 
-template <typename Controller, typename Value, typename ValueRef, typename Carry, typename CarryRef>
-	requires (std::is_reference_v<Value>)
-struct promise_value_layer<Controller, Value, ValueRef, Carry, CarryRef> : public promise_storage_base<Controller, Value, ValueRef, Carry, CarryRef>
-{
-	using typename promise_storage_base<Controller, Value, ValueRef, Carry, CarryRef>::value_storage;
-	using value_type = typename value_storage::value_type;
-	using value_reference = typename value_storage::reference;
-	using value_expr_type = value_type;
-	
-	template <typename... Args>
-	inline static constexpr bool is_nothrow_set_value =
-		noexcept(std::declval<Controller&>().acquire_set_value(std::declval<promise_value_layer&>()).finalize())
-		&& std::is_nothrow_constructible_v<value_storage, Args...>;
-	
-	constexpr auto set_value(value_expr_type value) noexcept(is_nothrow_set_value<value_expr_type>)
-	{
-		return this->template emplace_value(std::forward<value_expr_type>(value));
-	}
-	
-	constexpr auto return_value(value_expr_type value) noexcept(is_nothrow_set_value<value_expr_type>)
-	{
-		return this->template emplace_value(std::forward<value_expr_type>(value));
-	}
-	
-	template <typename Expr>
-	constexpr auto return_value(Expr&& value) noexcept(is_nothrow_set_value<Expr>)
-		requires (std::is_convertible_v<Expr, value_expr_type>)
-	{
-		return this->template emplace_value(std::forward<Expr>(value));
-	}
-	
-	template <typename... Args>
-	constexpr void emplace_value(Args&&... args) noexcept(is_nothrow_set_value<Args...>)
-		requires (std::constructible_from<value_storage, Args...>)
-	{
-		auto handle = this->controller.acquire_set_value(*this);
-		this->template emplace<0>(std::forward<Args>(args)...);
-		handle.finalize();
-	}
-	
-	constexpr bool has_value() const noexcept
-	{
-		return this->index() == 0;
-	}
-	
-	constexpr auto get_value() & -> decltype(auto)
-		requires requires (value_storage& s) { *s; }
-	{
-		return *shion::get<0>(*this);
-	}
-	
-	constexpr auto get_value() const& -> decltype(auto)
-		requires requires (value_storage const& s) { *s; }
-	{
-		return *shion::get<0>(*this);
-	}
-	
-	constexpr auto get_value() && -> decltype(auto)
-		requires requires (value_storage&& s) { *s; }
-	{
-		return *shion::get<0>(std::move(*this));
-	}
-	
-	constexpr auto get_value() const&& -> decltype(auto)
-		requires requires (value_storage const&& s) { *s; }
-	{
-		return *shion::get<0>(std::move(*this));
-	}
-};
-
-template <typename Controller, typename ValueRef, typename Carry, typename CarryRef>
-struct promise_value_layer<Controller, void, ValueRef, Carry, CarryRef> : public promise_storage_base<Controller, void, ValueRef, Carry, CarryRef>
+template <typename Controller, typename Carry>
+struct promise_value_layer<Controller, void, Carry> : public promise_state_base<Controller, void, Carry>
 {
 	using value_type = void;
 	using value_reference = void;
 	using value_expr_type = void;
 	
-	inline static constexpr bool is_nothrow_set_value = noexcept(std::declval<Controller&>().acquire_set_value(std::declval<promise_value_layer&>()).finalize());
-	
-	constexpr void set_value() noexcept(noexcept(emplace_value()))
-	{
-		emplace_value();
-	}
-	
-	constexpr void emplace_value() noexcept(is_nothrow_set_value)
+	inline static constexpr bool is_nothrow_set_value = noexcept(std::declval<Controller&>().acquire_set_value(std::declval<promise_value_layer&>()));
+
+	constexpr auto emplace_value() noexcept(is_nothrow_set_value)
 	{
 		auto handle = Controller::acquire_set_value();
 		this->template emplace<0>();
-		handle.finalize();
+		return handle;
 	}
 };
 
-template <typename Controller, typename Value, typename ValueRef, typename Carry, typename CarryRef>
-struct promise_carry_layer : public promise_value_layer<Controller, Value, ValueRef, Carry, CarryRef>
+template <typename Controller, typename Value, typename Carry>
+struct promise_carry_layer : public promise_value_layer<Controller, Value, Carry>
 {
-	using typename promise_storage_base<Controller, Value, ValueRef, Carry, CarryRef>::carry_storage;
+	using typename promise_value_layer<Controller, Value, Carry>::carry_storage;
 	using carry_type = typename carry_storage::value_type;
 	using carry_reference = typename carry_storage::reference;
 	using carry_expr_type = carry_type;
@@ -271,50 +221,18 @@ struct promise_carry_layer : public promise_value_layer<Controller, Value, Value
 	
 	template <typename... Args>
 	inline static constexpr bool is_nothrow_set_carry =
-		noexcept(std::declval<Controller&>().acquire_set_carry(std::declval<promise_carry_layer&>()).finalize())
+		noexcept(std::declval<Controller&>().acquire_set_carry(std::declval<promise_carry_layer&>()))
 		&& std::is_nothrow_constructible_v<carry_storage, Args...>;
-	
-	constexpr auto set_carry(carry_type&& value) noexcept(is_nothrow_set_carry<carry_type&&>)
-		requires (std::is_move_constructible_v<carry_type>)
-	{
-		return this->template emplace_carry(std::move(value));
-	}
-	
-	constexpr auto set_carry(std::add_const_t<carry_type>& value) noexcept(is_nothrow_set_carry<std::add_const_t<carry_type>&>)
-		requires (std::is_copy_constructible_v<carry_type>)
-	{
-		return this->template emplace_carry(value);
-	}
-	
-	constexpr auto yield_value(carry_type&& value) noexcept(is_nothrow_set_carry<carry_type&&>)
-		requires (std::is_move_constructible_v<carry_type>)
-	{
-		return this->template emplace_carry(std::move(value));
-	}
-	
-	constexpr auto yield_value(std::add_const_t<carry_type>& value) noexcept(is_nothrow_set_carry<std::add_const_t<carry_type>&>)
-		requires (std::is_copy_constructible_v<carry_type>)
-	{
-		return this->template emplace_carry(value);
-	}
-	
-	template <typename Expr>
-	constexpr auto yield_value(Expr&& value) noexcept(is_nothrow_set_carry<Expr>)
-		requires (std::is_constructible_v<carry_type, Expr>)
-	{
-		return this->template emplace_carry(std::forward<Expr>(value));
-	}
 	
 	template <typename... Args>
 	constexpr auto emplace_carry(Args&&... args) noexcept(is_nothrow_set_carry<Args...>)
 		requires (std::constructible_from<carry_storage, Args...>)
 	{
-		auto handle = this->controller.acquire_set_carry();
+		auto handle = Controller::acquire_set_carry();
 		this->template emplace<1>(std::forward<Args>(args)...);
-		handle.finalize();
 		return handle;
 	}
-	
+
 	constexpr bool has_carry() const noexcept
 	{
 		return this->index() == 1;
@@ -333,123 +251,39 @@ struct promise_carry_layer : public promise_value_layer<Controller, Value, Value
 	}
 	
 	constexpr auto get_carry() && -> decltype(auto)
-		requires requires (carry_storage&& s) { *std::move(s); }
+		requires requires (carry_storage&& s) { *s; }
 	{
 		return *shion::get<1>(std::move(*this));
 	}
 	
 	constexpr auto get_carry() const&& -> decltype(auto)
-		requires requires (carry_storage const&& s) { *std::move(s); }
+		requires requires (carry_storage const&& s) { *s; }
 	{
 		return *shion::get<1>(std::move(*this));
 	}
 };
 
-template <typename Controller, typename Value, typename ValueRef, typename Carry, typename CarryRef>
-	requires (std::is_reference_v<Carry>)
-struct promise_carry_layer<Controller, Value, ValueRef, Carry, CarryRef> : public promise_value_layer<Controller, Value, ValueRef, Carry, CarryRef>
-{
-	using typename promise_storage_base<Controller, Value, ValueRef, Carry, CarryRef>::carry_storage;
-	using carry_type = typename carry_storage::value_type;
-	using carry_reference = typename carry_storage::reference;
-	using carry_expr_type = carry_type;
-	
-	template <typename... Args>
-	inline static constexpr bool is_nothrow_set_carry =
-		noexcept(std::declval<Controller&>().acquire_set_carry(std::declval<promise_carry_layer&>()).finalize())
-		&& std::is_nothrow_constructible_v<carry_storage, Args...>;
-	
-	constexpr auto set_carry(carry_reference value) noexcept(is_nothrow_set_carry<carry_reference>)
-	{
-		return this->template emplace_carry(std::forward<carry_reference>(value));
-	}
-	
-	constexpr auto yield_value(carry_reference value) noexcept(is_nothrow_set_carry<carry_reference>)
-	{
-		return this->template emplace_carry(std::forward<carry_reference>(value));
-	}
-	
-	template <typename Expr>
-	constexpr auto yield_value(Expr&& value) noexcept(is_nothrow_set_carry<Expr&&>)
-		requires (std::convertible_to<Expr, carry_reference>)
-	{
-		return this->template emplace_carry(std::forward<Expr>(value));
-	}
-	
-	template <typename... Args>
-	constexpr auto emplace_carry(Args&&... args) noexcept(is_nothrow_set_carry<Args&&...>)
-		requires (std::constructible_from<carry_storage, Args...>)
-	{
-		auto handle = this->controller.acquire_set_carry();
-		this->template emplace<1>(std::forward<Args>(args)...);
-		handle.finalize();
-		return handle;
-	}
-	
-	constexpr bool has_carry() const noexcept
-	{
-		return this->index() == 1;
-	}
-	
-	constexpr auto get_carry() const -> decltype(auto)
-		requires requires (carry_storage const& s) { *s; }
-	{
-		return *shion::get<1>(*this);
-	}
-};
-
-template <typename Controller, typename Value, typename ValueRef, typename CarryRef>
-struct promise_carry_layer<Controller, Value, ValueRef, void, CarryRef> : public promise_value_layer<Controller, Value, ValueRef, void, CarryRef>
+template <typename Controller, typename Value>
+struct promise_carry_layer<Controller, Value, void> : public promise_value_layer<Controller, Value, void>
 {
 	using carry_type = void;
 	using carry_reference = void;
 	using carry_expr_type = make_complete<void>;
 };
 
-template <typename Controller, typename ReturnRef, typename Return, typename YieldRef, typename Yield>
-struct promise_storage : promise_carry_layer<Controller, ReturnRef, Return, YieldRef, Yield>
+struct inert_controller
 {
+	constexpr static auto acquire_set_value(auto&&...) -> inert_controller { return {}; }
+	constexpr static auto acquire_set_carry(auto&&...) -> inert_controller { return {}; }
+	constexpr static void finalize() noexcept {}
+	constexpr static bool await_ready() noexcept { return true; }
+	constexpr static void await_suspend(std::coroutine_handle<>) noexcept {}
+	constexpr static void await_resume() noexcept {}
 };
 
-template <typename Controller, typename Value, typename YieldRef, typename Yield>
-requires (!std::is_void_v<YieldRef>)
-struct promise_storage : promise_carry_layer<Controller, void, Value, YieldRef, Yield>
+class simple_continuation_controller
 {
-private:
-	using carry_layer = promise_carry_layer<Controller, void, Value, YieldRef, Yield>;
-
 public:
-	constexpr auto get_value() & -> decltype(auto)
-		requires requires (carry_layer& s) { s.get_carry(); }
-	{
-		return this->get_carry();
-	}
-	
-	constexpr auto get_value() const& -> decltype(auto)
-		requires requires (carry_layer const& s) { s.get_carry(); }
-	{
-		return this->get_carry();
-	}
-	
-	constexpr auto get_value() && -> decltype(auto)
-		requires requires (carry_layer&& s) { std::move(s).get_carry(); }
-	{
-		return std::move(*this).get_carry();
-	}
-	
-	constexpr auto get_value() const&& -> decltype(auto)
-		requires requires (carry_layer const&& s) { std::move(s).get_carry(); }
-	{
-		return std::move(*this).get_carry();
-	}
-};
-
-template <typename T>
-using promise_type = typename std::remove_cvref<decltype(get_promise(std::declval<T&>()))>::type;
-
-class simple_coro_controller
-{
-protected:
 	/**
 	 * @brief Coroutine handle currently awaiting the completion of this promise.
 	 */
@@ -459,17 +293,17 @@ public:
 	/**
 	 * @brief Construct a new promise, with empty result.
 	 */
-	constexpr simple_coro_controller() = default;
+	constexpr simple_continuation_controller() = default;
 
-	constexpr bool attach_awaiter(coro_handle<> handle)
+	constexpr auto await(coro_handle<> suspended_coroutine) noexcept -> coro_handle<>
 	{
-		awaiter = handle;
-		return true;
+		auto prev = std::exchange(awaiter, suspended_coroutine);
+		return prev == nullptr ? std::noop_coroutine() : prev;
 	}
 
-	constexpr auto release_awaiter() -> detail::std_coroutine::coroutine_handle<>
+	constexpr auto release_awaiter(coro_handle<> exchange = {}) noexcept -> detail::std_coroutine::coroutine_handle<>
 	{
-		return std::exchange(awaiter, nullptr);
+		return std::exchange(awaiter, exchange);
 	}
 
 	constexpr void mark_ready(bool notify)
@@ -485,7 +319,7 @@ public:
 	/**
 	 * @brief Notify a currently awaiting coroutine that the result is ready.
 	 */
-	constexpr bool notify_awaiter()
+	constexpr bool notify_awaiter() const
 	{
 		if (has_awaiter())
 		{
@@ -494,25 +328,15 @@ public:
 		}
 		return false;
 	}
-
-	struct suspend_and_continue
-	{
-		simple_coro_controller* self;
-
-		constexpr suspend_and_continue(simple_coro_controller& handler) noexcept : self(&handler) {}
-
-		constexpr static bool await_ready() noexcept { return false; }
-		constexpr auto await_suspend(coro_handle<>) const noexcept -> coro_handle<>
-		{
-			return self->awaiter ? self->awaiter : std::noop_coroutine();
-		}
-		constexpr static void await_resume() noexcept {}
-		constexpr static void finalize() noexcept {}
-	};
 	
-	constexpr auto acquire_set_carry(auto&&...) noexcept
+	constexpr auto acquire_set_carry(auto&&...) noexcept -> suspend_and_continue<simple_continuation_controller>
 	{
-		return suspend_and_continue(*this);
+		return { *this };
+	}
+	
+	constexpr auto acquire_set_value(auto&&...) noexcept -> suspend_and_continue<simple_continuation_controller>
+	{
+		return { *this };
 	}
 
 	constexpr bool has_awaiter() const noexcept
@@ -531,7 +355,7 @@ public:
 	}
 };
 
-class atomic_continuation_controller : protected simple_coro_controller
+class atomic_continuation_controller : protected simple_continuation_controller
 {
 protected:
 	using flags = detail::coro::state_flags;
@@ -542,16 +366,19 @@ protected:
 	std::atomic<uint8> state = flags::sf_none;
 
 public:
-	using simple_coro_controller::has_awaiter;
+	using simple_continuation_controller::has_awaiter;
 
-	bool attach_awaiter(detail::std_coroutine::coroutine_handle<> handle)
+	auto await(detail::std_coroutine::coroutine_handle<> handle)
 	{
 		auto previous_flags = state.fetch_or(flags::sf_awaited);
 		if (previous_flags & flags::sf_awaited) {
 			throw logic_exception("awaitable is already being awaited");
 		}
-		simple_coro_controller::attach_awaiter(handle);
-		return !(previous_flags & flags::sf_ready);
+		// TODO: RACE CONDITION ON AWAITER?
+		if (previous_flags & flags::sf_ready) [[unlikely]] {
+			return handle;
+		}
+		return simple_continuation_controller::await(handle);
 	}
 
 	/**
@@ -562,7 +389,7 @@ public:
 		if (state.load(std::memory_order_acquire) & flags::sf_awaited)
 		{
 			SHION_ASSUME(this->has_awaiter());
-			simple_coro_controller::notify_awaiter();
+			simple_continuation_controller::notify_awaiter();
 		}
 	}
 
@@ -593,461 +420,761 @@ public:
 	bool abandon() noexcept
 	{
 		auto previous = state.fetch_or(flags::sf_broken, std::memory_order_relaxed);
-		return previous & sf_done;
+		return (previous & (sf_done | sf_broken)) != 0;
 	}
 
 	bool done(std::memory_order order = std::memory_order_relaxed) const noexcept
 	{
 		return state.load(order) & flags::sf_done;
 	}
-};
-
-template <typename Storage, typename Logic>
-class promise_state : public Logic, protected Storage
-{
-	using logic = Logic;
-
-public:
-	using storage = Storage;
-	using typename storage::value_reference;
-	using typename storage::carry_reference;
-	using storage::has_exception;
-	using logic::logic;
-	using logic::operator=;
-	using logic::has_awaiter;
-
-	constexpr bool ready() const noexcept
+	
+	constexpr auto acquire_set_carry(auto&&...) noexcept -> suspend_and_continue<simple_continuation_controller>
 	{
-		return logic::ready() && storage::ready();
+		return { *this };
 	}
-
-	constexpr void throw_if_not_empty() const
+	
+	class set_value
 	{
-		if (!storage::empty())
-			throw logic_exception("promise already has a result");
-	}
+	public:
+		constexpr set_value(atomic_continuation_controller& handler) noexcept : self(&handler)
+		{
+		}
+	
+		constexpr ~set_value()
+		{
+			finalize(); // terminates if resume throws, intended
+		}
+		
+		constexpr void finalize()
+		{
+			if (!self)
+				return;
+			
+			auto controller = std::exchange(self, nullptr);
+			auto prev = controller->state.fetch_or(flags::sf_ready, std::memory_order_acq_rel);
+			SHION_ASSERT(!(prev & flags::sf_ready));
+			if ((prev & flags::sf_awaited) == flags::sf_awaited) // we have an awaiter
+			{
+				if (auto handle = controller->release_awaiter())
+				{
+					handle.resume();
+				}
+				else
+				{
+					SHION_ASSERT(handle, "we have awaited in flags but no awaiter, something went very wrong");
+				}
+			}
+		}
 
-	/**
-	 * @brief Set this promise to an exception and resume any awaiter.
-	 *
-	 * @tparam Notify Whether to resume any awaiter or not.
-	 * @throws logic_exception if the promise is not empty.
-	 */
-	template <bool Notify = true>
-	constexpr void set_exception(std::exception_ptr ptr) {
-		throw_if_not_empty();
-		storage::set_exception(std::move(ptr));
-		logic::mark_ready(Notify);
-	}
-
-	/**
-	 * @brief Construct the result in place by forwarding the arguments, and by default resume any awaiter.
-	 *
-	 * @tparam Notify Whether to resume any awaiter or not.
-	 * @throws logic_exception if the promise is not empty.
-	 */
-	template <bool Notify = true>
-	requires (!std::is_void<value_reference>::value)
-	constexpr void set_value(non_void<value_reference> value) {
-		this->template emplace_value<Notify>(std::forward<value_reference>(value));
-	}
-
-	/**
-	 * @brief Construct the result in place by forwarding the arguments, and by default resume any awaiter.
-	 *
-	 * @tparam Notify Whether to resume any awaiter or not.
-	 * @throws logic_exception if the promise is not empty.
-	 */
-	template <bool Notify = true>
-	requires (std::is_void<value_reference>::value)
-	constexpr void set_value() {
-		this->template emplace_value<Notify>();
-	}
-
-	/**
-	 * @brief Construct the result in place by forwarding the arguments, and by default resume any awaiter.
-	 *
-	 * @tparam Notify Whether to resume any awaiter or not.
-	 * @throws logic_exception if the promise is not empty.
-	 */
-	template <bool Notify = true, typename... Args>
-	requires (std::constructible_from<make_complete<value_reference>, Args...>)
-	constexpr void emplace_value(Args&&... args) {
-		throw_if_not_empty();
-		storage::emplace_value(std::forward<value_reference>(args)...);
-		logic::mark_ready(Notify);
-	}
-
-	/**
-	 * @brief Construct the result in place by forwarding the arguments, and by default resume any awaiter.
-	 *
-	 * @tparam Notify Whether to resume any awaiter or not.
-	 * @throws logic_exception if the promise is not empty.
-	 */
-	template <bool Notify = true>
-	requires (!std::is_void<carry_reference>::value)
-	constexpr void set_carry(non_void<carry_reference> value) {
-		this->template emplace_value<Notify>(std::forward<carry_reference>(value));
-	}
-
-	/**
-	 * @brief Construct the result in place by forwarding the arguments, and by default resume any awaiter.
-	 *
-	 * @tparam Notify Whether to resume any awaiter or not.
-	 * @throws logic_exception if the promise is not empty.
-	 */
-	template <bool Notify = true, typename... Args>
-	requires (!std::is_void<carry_reference>::value && std::constructible_from<make_complete_t<carry_reference>::type, Args...>)
-	constexpr void emplace_carry(Args&&... args) {
-		throw_if_not_empty();
-		storage::emplace_carry(std::forward<carry_reference>(args)...);
-		logic::mark_ready(Notify);
-	}
-
-	constexpr bool has_value() const noexcept
+	private:
+		atomic_continuation_controller* self;
+	};
+	
+	constexpr auto acquire_set_value(auto&&...) noexcept -> set_value
 	{
-		return storage::has_return();
-	}
-};
-
-template <typename State>
-struct simple_state_holder
-{
-	using state_type = std::remove_cvref_t<std::remove_pointer_t<State>>;
-
-	State state_ptr{};
-
-	constexpr bool valid() const noexcept
-	{
-		return static_cast<bool>(state_ptr);
-	}
-
-	constexpr auto get_promise() noexcept -> decltype(auto)
-	{
-		return state_ptr;
-	}
-
-	constexpr auto get_promise() const noexcept -> decltype(auto)
-	{
-		return state_ptr;
-	}
-
-	constexpr void release() noexcept
-	{
-		state_ptr = {};
-	}
-};
-
-template <typename State>
-struct simple_state_holder<State*>
-{
-	using state_type = State;
-
-	State state_ptr{};
-
-	constexpr bool valid() const noexcept
-	{
-		return static_cast<bool>(state_ptr);
-	}
-
-	constexpr auto get_promise() const noexcept -> decltype(auto)
-	{
-		return *state_ptr;
-	}
-
-	constexpr void release() noexcept
-	{
-		state_ptr = {};
-	}
-
-	static constexpr void destroy()
-	{
-		SHION_ASSERT(false, "Not implemented");
-	}
-};
-
-template <typename State>
-struct simple_state_holder<std::unique_ptr<State>>
-{
-	using state_type = State;
-
-	State state_ptr{};
-
-	constexpr bool valid() const noexcept
-	{
-		return static_cast<bool>(state_ptr);
-	}
-
-	constexpr auto get_promise() const noexcept -> decltype(auto)
-	{
-		return *state_ptr;
-	}
-
-	constexpr void release() noexcept
-	{
-		state_ptr = {};
-	}
-};
-
-template <typename State>
-struct simple_state_holder<std::shared_ptr<State>>
-{
-	using state_type = State;
-
-	State state_ptr{};
-
-	constexpr bool valid() const noexcept
-	{
-		return static_cast<bool>(state_ptr);
-	}
-
-	constexpr auto get_promise() const noexcept -> decltype(auto)
-	{
-		return *state_ptr;
-	}
-
-	constexpr void release() noexcept
-	{
-		state_ptr = {};
+		return { *this };
 	}
 };
 
 template <typename T>
-struct simple_state_holder<coro_handle<T>>
+class promise_state_holder
 {
-	using state_type = T;
-
-	coro_handle<T> state_ptr{};
-
-	constexpr simple_state_holder() noexcept = default;
-	constexpr simple_state_holder(const simple_state_holder&) noexcept = delete;
-	constexpr simple_state_holder(simple_state_holder&& other) noexcept :
-		state_ptr(std::exchange(other.state_ptr, nullptr))
-	{}
-
-	simple_state_holder(coro_handle<T> handle) noexcept :
-		state_ptr(handle)
+public:
+	constexpr promise_state_holder() = default;
+	constexpr promise_state_holder(const promise_state_holder&) = default;
+	constexpr promise_state_holder(promise_state_holder&& other) noexcept : _handle(other._release())
 	{
-
 	}
-
-	constexpr auto operator=(const simple_state_holder&) noexcept -> simple_state_holder& = delete;
-	constexpr auto operator=(simple_state_holder&& other) noexcept -> simple_state_holder&
+	template <std::convertible_to<T> In>
+	constexpr promise_state_holder(In&& handle) noexcept(std::is_nothrow_constructible_v<T, In>) :
+		_handle(std::forward<In>(handle))
+	{}
+	constexpr ~promise_state_holder() = default;
+	
+	constexpr auto operator=(const promise_state_holder&) -> promise_state_holder& = default;
+	constexpr auto operator=(promise_state_holder&& other) noexcept -> promise_state_holder&
 	{
-		release();
-		state_ptr = std::exchange(other.state_ptr, nullptr);
+		_handle = other._release();
+		return *this;
+	}
+	
+protected:
+	constexpr auto _release() noexcept requires (releasable<T>)
+	{
+		using shion::release;
+		return release(_handle);
+	}
+	
+	constexpr auto _get_handle() & noexcept -> T&
+	{
+		return _handle;
+	}
+	
+	constexpr auto _get_handle() const& noexcept -> T const&
+	{
+		return _handle;
+	}
+	
+	constexpr auto _get_handle() && noexcept -> T&&
+	{
+		return std::move(_handle);
+	}
+	
+	constexpr auto _get_handle() const&& noexcept -> T const&&
+	{
+		return std::move(_handle);
+	}
+	
+	T _handle;
+};
+
+template <typename T>
+class promise_state_holder<std::in_place_type_t<T>>
+{
+public:
+	constexpr promise_state_holder() = default;
+	constexpr promise_state_holder(const promise_state_holder&) = default;
+	constexpr promise_state_holder(promise_state_holder&& other) noexcept : _handle(other._release()) {}
+	template <std::convertible_to<T> In>
+	constexpr promise_state_holder(In&& handle) noexcept(std::is_nothrow_constructible_v<T, In>) :
+		_handle(std::forward<In>(handle))
+	{}
+	constexpr ~promise_state_holder() = default;
+	
+	constexpr auto operator=(const promise_state_holder&) -> promise_state_holder& = default;
+	constexpr auto operator=(promise_state_holder&& other) noexcept -> promise_state_holder&
+	{
+		_handle = other._release();
+		return *this;
+	}
+	
+protected:
+	constexpr auto _release() noexcept requires (releasable<T>)
+	{
+		using shion::release;
+		return release(_handle);
+	}
+	
+	constexpr auto _get_handle() & noexcept -> T&
+	{
+		return _handle;
+	}
+	
+	constexpr auto _get_handle() const& noexcept -> T const&
+	{
+		return _handle;
+	}
+	
+	constexpr auto _get_handle() && noexcept -> T&&
+	{
+		return std::move(_handle);
+	}
+	
+	constexpr auto _get_handle() const&& noexcept -> T const&&
+	{
+		return std::move(_handle);
+	}
+	
+	T _handle;
+};
+
+template <typename T>
+requires (std::is_reference_v<T>)
+class promise_state_holder<T>
+{
+public:
+	constexpr promise_state_holder() = default;
+	template <std::convertible_to<T> In>
+	constexpr promise_state_holder(In&& handle) noexcept :
+		_handle(std::addressof(handle))
+	{}
+	
+protected:
+	using pointer_handle = std::add_pointer_t<std::remove_reference_t<T>>;
+
+	constexpr auto _get_handle() const noexcept -> T
+	{
+		return static_cast<T>(*_handle);
+	}
+	
+	pointer_handle _handle;
+};
+
+template <typename T>
+requires (std::is_reference_v<T>)
+class promise_state_holder<std::in_place_type_t<T>>
+{
+public:
+	constexpr promise_state_holder() = default;
+	template <std::convertible_to<T> In>
+	constexpr promise_state_holder(In&& handle) noexcept(std::is_nothrow_constructible_v<T, In>) :
+		_handle(std::forward<In>(handle))
+	{}
+	
+protected:
+	constexpr auto _get_handle() const noexcept -> T
+	{
+		return static_cast<T>(_handle);
+	}
+	
+	T _handle;
+};
+
+template <typename T>
+class promise_state_holder<T*>
+{
+public:
+	constexpr promise_state_holder() = default;
+	constexpr promise_state_holder(const promise_state_holder& other) = default;
+
+	constexpr promise_state_holder(promise_state_holder&& other) noexcept : _handle(other._release()) {}
+
+	constexpr promise_state_holder(T* ptr) noexcept : _handle(ptr) {}
+	constexpr ~promise_state_holder() = default;
+	
+	constexpr auto operator=(const promise_state_holder&) -> promise_state_holder& = default;
+	constexpr auto operator=(promise_state_holder&& other) noexcept -> promise_state_holder&
+	{
+		_handle = other._release();
 		return *this;
 	}
 
-	~simple_state_holder() noexcept
+protected:
+	constexpr T* _release() noexcept
 	{
-		release();
+		using shion::release;
+		return release(_handle);
 	}
-
-	constexpr bool valid() const noexcept
+	
+	constexpr T* _get_handle() const noexcept
 	{
-		return static_cast<bool>(state_ptr);
+		return _handle;
 	}
+	
+	
+	T* _handle;
+};
 
-	constexpr auto get_promise() const noexcept -> decltype(auto)
-	{
-		return state_ptr.promise();
-	}
+template <typename T>
+class promise_state_accessor_base;
 
-	constexpr bool release() noexcept
+template <typename T>
+	requires requires (T const &t) { *t; }
+class promise_state_accessor_base<T> : public promise_state_holder<T>
+{
+public:
+	using promise_state_holder<T>::promise_state_holder;
+	using promise_state = T;
+	using propagate_type = promise_state_accessor_base<std::conditional_t<std::is_copy_constructible_v<T>, T, T&>>;
+
+	constexpr static bool is_valid_state(T const& state) noexcept
 	{
-		if (state_ptr)
+		if constexpr (requires { static_cast<bool>(state); })
 		{
-			on_scope_exit on_exit = [this]() noexcept
-			{
-				state_ptr = nullptr;
-			};
-
-			if (this->get_promise().abandon())
-			{
-				state_ptr.destroy();
-				return true;
-			}
+			return static_cast<bool>(state);
 		}
-		return false;
+		return true;
+	}
+	
+	constexpr static auto get_promise_state(T& state) noexcept -> decltype(auto)
+	{
+		SHION_ASSERT(is_valid_state(state));
+		return *state;
+	}
+	
+	constexpr static auto get_promise_state(T const& state) noexcept -> decltype(auto)
+	{
+		SHION_ASSERT(is_valid_state(state));
+		return *state;
+	}
+	
+	constexpr static auto get_promise_state(T&& state) noexcept -> decltype(auto)
+	{
+		SHION_ASSERT(is_valid_state(state));
+		return *std::move(state);
+	}
+	
+	constexpr static auto get_promise_state(T const&& state) noexcept -> decltype(auto)
+	{
+		SHION_ASSERT(is_valid_state(state));
+		return *std::move(state);
 	}
 };
 
-template <typename StateHolder>
-class awaitable_impl : protected StateHolder
+template <typename T>
+requires (std::is_reference_v<T>)
+class promise_state_accessor_base<T> : public promise_state_holder<T>
 {
-protected:
-	using shared_state_holder = StateHolder;
-	using shared_state = StateHolder::state_type;
-	using storage_type = shared_state::storage;
-	friend shared_state;
-
-	using shared_state_holder::shared_state_holder;
-
 public:
-	using reference = shared_state::value_reference;
-	using value_type = shared_state::value_type;
-
-	/**
-	 * @brief Construct an empty awaitable.
-	 *
-	 * Such an awaitable must be assigned a promise before it can be awaited.
-	 */
-	constexpr awaitable_impl() = default;
-
-	/**
-	 * @brief Copy construction is disabled.
-	 */
-	constexpr awaitable_impl(const awaitable_impl&) = delete;
-
-	/**
-	 * @brief Move from another awaitable.
-	 *
-	 * @param rhs The awaitable to move from, left in an unspecified state after this.
-	 */
-	constexpr awaitable_impl(awaitable_impl&& rhs) noexcept = default;
-
-	/**
-	 * @brief Destructor.
-	 *
-	 * May signal to the promise that it was destroyed.
-	 */
-	constexpr ~awaitable_impl() = default;
-
-	/**
-	 * @brief Copy assignment is disabled.
-	 */
-	constexpr awaitable_impl& operator=(const awaitable_impl&) = delete;
-
-	/**
-	 * @brief Move from another awaitable.
-	 *
-	 * @param rhs The awaitable to move from, left in an unspecified state after this.
-	 * @return *this
-	 */
-	constexpr awaitable_impl& operator=(awaitable_impl&& rhs) noexcept = default;
-
-	/**
-	 * @brief Check whether this awaitable refers to a valid promise.
-	 *
-	 * @return bool Whether this awaitable refers to a valid promise or not
-	 */
-	constexpr bool valid() const noexcept
+	using promise_state_holder<T>::promise_state_holder;
+	using promise_state = T;
+	using propagate_type = promise_state_accessor_base&;
+	
+	explicit(!std::convertible_to<std::remove_reference_t<T>, T>) constexpr promise_state_accessor_base(promise_state_accessor_base<std::remove_reference_t<T>> other) :
+		promise_state_holder<T>(static_cast<T>(other.state))
 	{
-		return shared_state_holder::valid();
+	}
+	
+	constexpr static auto get_promise_state(T&& handle) noexcept -> decltype(auto)
+	{
+		return handle;
 	}
 
-	/**
-	 * @brief Check whether or not co_await-ing this would suspend the caller, i.e. if we have the result or not
-	 *
-	 * @return bool Whether we already have the result or not
-	 */
-	constexpr bool await_ready() const
+	constexpr static bool is_valid_state(std::add_const_t<T>&) noexcept
 	{
-		if (!shared_state_holder::valid()) {
-			throw logic_exception("cannot co_await an empty awaitable");
-		}
-		return this->get_promise().ready();
-	}
-
-	/**
-	 * @brief Second function called by the standard library when co_await-ing this object.
-	 *
-	 * @throws logic_exception If the awaitable's valid() would return false.
-	 * At this point the coroutine frame was allocated and suspended.
-	 *
-	 * @return bool Whether we do need to suspend or not
-	 */
-	constexpr bool await_suspend(detail::std_coroutine::coroutine_handle<> handle)
-	{
-		auto &promise = this->get_promise();
-		return promise.attach_awaiter(handle);
-	}
-
-	/**
-	 * @brief Third and final function called by the standard library when co_await-ing this object, after resuming.
-	 *
-	 * @throw ? Any exception that occured during the retrieval of the value will be thrown
-	 * @return The result.
-	 */
-	constexpr auto await_resume() -> reference
-	{
-		SHION_ASSERT(this->valid());
-		return this->get_promise().get();
+		return true;
 	}
 };
 
-template <typename State>
-using awaitable = awaitable_impl<simple_state_holder<State>>;
-
-template <typename Reference, typename Value>
-using simple_promise_state = promise_state<
-	promise_storage<Reference, Value, void, void>,
-	simple_coro_controller
->;
-
-template <typename Reference, typename Value>
-using async_promise_state = promise_state<
-	promise_storage<Reference, Value, void, void>,
-	atomic_continuation_controller
->;
-
-template <typename StateHolder>
-class simple_promise : protected StateHolder
+template <typename T>
+class promise_state_accessor_base<std::in_place_type_t<T>> : public promise_state_holder<std::in_place_type_t<T>>
 {
-protected:
-	using state = StateHolder::state_type;
-	using state_holder = StateHolder::state_holder;
-
 public:
-	template <typename... Args>
-	requires std::constructible_from<typename state::value_type, Args...>
-	void set_value(Args&&... args)
+	using promise_state_holder<std::in_place_type_t<T>>::promise_state_holder;
+	using promise_state = T;
+	using propagate_type = promise_state_accessor_base<std::in_place_type_t<T&>>;
+	
+	static constexpr bool is_valid_state(T const&) noexcept { return true; }
+	
+	constexpr static auto get_promise_state(T& state) noexcept -> decltype(auto)
 	{
-		state_holder::get_promise().set_value(std::forward<Args>(args)...);
+		return state;
+	}
+	
+	constexpr static auto get_promise_state(T&& state) noexcept -> decltype(auto)
+	{
+		return std::move(state);
+	}
+	
+	constexpr static auto get_promise_state(T const& state) noexcept -> decltype(auto)
+	{
+		return state;
+	}
+	
+	constexpr static auto get_promise_state(T const&& state) noexcept -> decltype(auto)
+	{
+		return std::move(state);
+	}
+};
+
+template <typename T>
+class promise_state_accessor_base<std::coroutine_handle<T>> : public promise_state_holder<std::coroutine_handle<T>>
+{
+public:
+	using promise_state_holder<std::coroutine_handle<T>>::promise_state_holder;
+	using promise_state = T;
+
+	static constexpr bool is_valid_state(std::coroutine_handle<T> handle) noexcept
+	{
+		return static_cast<bool>(handle);
+	}
+	
+	constexpr static auto get_promise_state(std::coroutine_handle<T> handle) noexcept -> decltype(auto)
+	{
+		return handle.promise().get_promise_state();
 	}
 
-	void set_exception(std::exception_ptr exception)
+	constexpr auto get_coroutine_handle() const noexcept
 	{
-		state_holder::get_promise().set_exception(std::move(exception));
+		return this->_get_handle();
+	}
+};
+
+template <typename T>
+class promise_state_accessor_base : public promise_state_holder<T>
+{
+public:
+	using promise_state_holder<T>::promise_state_holder;
+	using promise_state = T;
+	using propagate_type = promise_state_accessor_base<std::in_place_type_t<T&>>;
+	
+	static constexpr bool is_valid_state(T const&) noexcept { return true; }
+	
+	constexpr static auto get_promise_state(T& state) noexcept -> decltype(auto)
+	{
+		return state;
+	}
+	
+	constexpr static auto get_promise_state(T const& state) noexcept -> decltype(auto)
+	{
+		return state;
+	}
+	
+	constexpr static auto get_promise_state(T&& state) noexcept -> decltype(auto)
+	{
+		return std::move<T>(state);
+	}
+	
+	constexpr static auto get_promise_state(T const&& state) noexcept -> decltype(auto)
+	{
+		return std::move<T>(state);
 	}
 };
 
 } // namespace detail::coro
 
-inline namespace coro
+namespace coro
 {
 
-template <typename Reference, typename Value = void>
-class basic_awaitable : public detail::coro::awaitable_impl<detail::coro::simple_promise_state<Reference, Value>>
+SHION_EXPORT template <typename Controller, typename Return, typename YieldRef>
+struct promise_state : detail::coro::promise_carry_layer<Controller, Return, YieldRef>
 {
-	using base = detail::coro::awaitable_impl<detail::coro::simple_promise_state<Reference, Value>>;
 };
 
-template <typename Reference, typename Value = void>
-class async_awaitable : public detail::coro::awaitable_impl<detail::coro::async_promise_state<Reference, Value>>
+template <typename Controller, typename Yield>
+requires (!std::is_void_v<Yield>)
+struct promise_state<Controller, void, Yield> : detail::coro::promise_carry_layer<Controller, void, Yield>
 {
-	using base = detail::coro::awaitable_impl<detail::coro::simple_promise_state<Reference, Value>>;
-};
-
-template <typename Reference, typename Value = void>
-class async_promise : public detail::coro::async_promise_state<Reference, Value>
-{
-	using async_promise_state = detail::coro::async_promise_state<Reference, Value>;
+private:
+	using carry_layer = detail::coro::promise_carry_layer<Controller, void, Yield>;
 
 public:
-	using async_promise_state::async_promise_state;
-	using async_promise_state::operator=;
+	constexpr auto get_value() & -> decltype(auto)
+		requires requires (carry_layer& s) { s.get_carry(); }
+	{
+		return this->get_carry();
+	}
+	
+	constexpr auto get_value() const& -> decltype(auto)
+		requires requires (carry_layer const& s) { s.get_carry(); }
+	{
+		return this->get_carry();
+	}
+	
+	constexpr auto get_value() && -> decltype(auto)
+		requires requires (carry_layer&& s) { std::move(s).get_carry(); }
+	{
+		return std::move(*this).get_carry();
+	}
+	
+	constexpr auto get_value() const&& -> decltype(auto)
+		requires requires (carry_layer const&& s) { std::move(s).get_carry(); }
+	{
+		return std::move(*this).get_carry();
+	}
 };
 
-template <typename Reference, typename Value = void>
-class simple_promise : public detail::coro::simple_promise_state<Reference, Value>
+SHION_EXPORT template <typename T>
+class promise_state_accessor : public detail::coro::promise_state_accessor_base<T>
 {
-	using base = detail::coro::simple_promise_state<Reference, Value>;
+private:
+	using base = detail::coro::promise_state_accessor_base<T>;
+
+public:
+	using typename base::promise_state;
+	using base::base;
+	using base::operator=;
+	using base::get_promise_state;
+	using base::is_valid_state;
+	
+	constexpr bool is_valid_state() const noexcept
+	{
+		return base::is_valid_state(this->_get_handle());
+	}
+	
+	constexpr auto get_promise_state() & noexcept -> decltype(auto)
+	{
+		return base::get_promise_state(this->_get_handle());
+	}
+	
+	constexpr auto get_promise_state() const& noexcept -> decltype(auto)
+	{
+		return base::get_promise_state(this->_get_handle());
+	}
+	
+	constexpr auto get_promise_state() && noexcept -> decltype(auto)
+	{
+		return base::get_promise_state(std::move(*this)._get_handle());
+	}
+	
+	constexpr auto get_promise_state() const&& noexcept -> decltype(auto)
+	{
+		return base::get_promise_state(std::move(*this)._get_handle());
+	}
+	
+	template <typename U>
+	constexpr auto await(std::coroutine_handle<U> handle) -> decltype(auto)
+	{
+		SHION_ASSERT(this->is_valid_state());
+		return this->get_promise_state().await(std::move(handle));
+	}
+
+	constexpr bool ready() const noexcept
+	{
+		SHION_ASSERT(this->is_valid_state());
+		return this->get_promise_state().ready();
+	}
+};
+
+SHION_EXPORT template <typename T>
+class promise_state_owner : public promise_state_accessor<T>
+{
+public:
+	using promise_state_accessor<T>::promise_state_accessor;
+	
+	constexpr promise_state_owner() = default;
+	explicit constexpr promise_state_owner(const promise_state_owner&) = default;
+	constexpr promise_state_owner(promise_state_owner&&) = default;
+	constexpr ~promise_state_owner()
+	{
+		abandon();
+	}
+
+	constexpr auto operator=(const promise_state_owner&) -> promise_state_owner& = delete; // force move-assign from explicit
+	constexpr auto operator=(promise_state_owner&& other) noexcept -> promise_state_owner&
+	{
+		abandon();
+		promise_state_accessor<T>::operator=(std::move(other));
+		return *this;
+	}
+
+	constexpr void abandon() noexcept
+	{
+		if (!this->is_valid_state())
+			return;
+		
+		bool abandoned = true;
+		auto state = this->_release();
+		on_scope_exit cleanup = [&, this] {
+			if (abandoned)
+			{
+				using shion::destroy;
+				destroy(state);
+			}
+		};
+
+		if constexpr (requires { state.abandon(this); })
+			abandoned = promise_state_accessor<T>::get_promise_state(state).abandon(this);
+		else
+			abandoned = promise_state_accessor<T>::get_promise_state(state).abandon();
+	}
+};
+
+template <typename Controller, typename Value, typename Carry, template <typename> typename StateHolder>
+struct basic_promise : protected StateHolder<promise_state<Controller, Value, Carry>>
+{
+protected:
+	using accessor = StateHolder<promise_state<Controller, Value, Carry>>;
+	using propagate_accessor = typename accessor::propagate_type;
+	using default_awaitable = basic_awaitable<Value, propagate_accessor>;
+	using value_storage = typename accessor::promise_state::value_storage;
+	using carry_storage = typename accessor::promise_state::carry_storage;
+	
+	friend accessor;
+
+public:
+	using typename accessor::promise_state;
+	using value_type = Value;
+	using awaitable = default_awaitable;
+	using accessor::accessor;
+	using accessor::get_promise_state;
+	
+	constexpr void emplace_exception(std::exception_ptr ex) noexcept(noexcept(this->get_promise_state().emplace_exception(std::move(ex)).finalize()))
+	{
+		auto handle = this->get_promise_state().emplace_exception(std::move(ex));
+		handle.finalize();
+	}
+
+	template <typename... Args>
+	constexpr auto emplace_value(Args&&... args) noexcept(noexcept(this->get_promise_state().emplace_value(std::declval<Args>()...).finalize()))
+		requires (std::constructible_from<value_storage, Args...>)
+	{
+		auto handle = this->get_promise_state().emplace_value(std::forward<Args>(args)...);
+		handle.finalize();
+		return handle;
+	}
+
+	template <typename... Args>
+	constexpr auto emplace_carry(Args&&... args) noexcept(noexcept(this->get_promise_state().emplace_carry(std::declval<Args>()...).finalize()))
+		requires (std::constructible_from<carry_storage, Args...>)
+	{
+		auto handle = this->get_promise_state().emplace_carry(std::forward<Args>(args)...);
+		handle.finalize();
+		return handle;
+	}
+	
+	template <typename Cast = propagate_accessor, typename Self>
+	requires requires (Controller controller, basic_promise self)
+	{
+		{ controller.template spawn_awaitable<typename std::remove_cvref_t<Self>::awaitable>(static_cast<Cast>(self)) } -> std::destructible;
+	}
+	constexpr auto get_awaitable(this Self&& self) -> decltype(auto)
+	{
+		using awaitable_type = typename std::remove_cvref_t<Self>::awaitable;
+		auto& state = std::forward<Self>(self).get_promise_state();
+		return state.template spawn_awaitable<awaitable_type>(static_cast<Cast>(self));
+	}
+};
+
+template <typename State>
+using coro_promise_state_owner = promise_state_owner<std::in_place_type_t<State>>;
+
+template <typename Controller, typename Ref, typename Value, typename YieldRef, typename YieldValue>
+class basic_coro_promise_base : public basic_promise<
+	Controller,
+	std::conditional_t<std::is_void_v<Value>, Ref, Value>,
+	std::conditional_t<std::is_void_v<YieldValue>, YieldRef, YieldValue>,
+	coro_promise_state_owner
+>
+{
+private:
+	using base = basic_promise<
+		Controller,
+		std::conditional_t<std::is_void_v<Value>, Ref, Value>,
+		std::conditional_t<std::is_void_v<YieldValue>, YieldRef, YieldValue>,
+		coro_promise_state_owner
+	>;
+	
+public:
+	using base::base;
+	using base::get_promise_state;
+	using typename base::value_type;
+	using typename base::promise_state; // Expose this as public ; because coroutine stuff often needs it
+
+	constexpr void unhandled_exception() noexcept
+	{
+		this->emplace_exception(std::current_exception());
+	}
+
+	static constexpr auto initial_suspend() noexcept -> std::suspend_never { return {}; }
+
+	constexpr auto final_suspend() noexcept -> suspend_and_continue<Controller>
+	{
+		return suspend_and_continue<Controller>{ this->get_promise_state() };
+	}
+
+	template <typename Self>
+	constexpr auto get_return_object(this Self& self) noexcept
+	{
+		return typename Self::awaitable{ std::coroutine_handle<Self>::from_promise(self) };
+	}
+};
+
+template <typename Controller, typename Ref, typename Value, typename YieldRef, typename YieldValue>
+class basic_coro_promise_return : public basic_coro_promise_base<Controller, Ref, Value, YieldRef, YieldValue>
+{
+	using base = basic_coro_promise_base<Controller, Ref, Value, YieldRef, YieldValue>;
 
 public:
 	using base::base;
+	using return_type = Ref;
+	using return_reference = Ref;
+
+	constexpr void return_value(Ref&& value) noexcept(noexcept(this->emplace_value(std::declval<Ref&&>())))
+		requires (std::constructible_from<Ref, Ref&&>)
+	{
+		this->emplace_value(std::forward<Ref>(value));
+	}
+
+	constexpr void return_value(const Ref& value) noexcept(noexcept(this->emplace_value(std::declval<const Ref&>())))
+		requires (!std::is_reference_v<Ref> && std::copy_constructible<Ref>)
+	{
+		this->emplace_value(value);
+	}
+};
+
+template <typename Controller, typename Value, typename YieldRef, typename YieldValue>
+class basic_coro_promise_return<Controller, void, Value, YieldRef, YieldValue> :
+	public basic_coro_promise_base<Controller, void, Value, YieldRef, YieldValue>
+{
+	using base = basic_coro_promise_base<Controller, void, Value, YieldRef, YieldValue>;
+
+public:
+	using base::base;
+	using return_type = void;
+	using return_reference = void;
+	
+	constexpr void return_void() noexcept(noexcept(this->emplace_value()))
+	{
+		this->emplace_value();
+	}
+};
+
+template <typename Controller, typename Ref, typename Value, typename YieldRef, typename YieldValue>
+class basic_coro_promise_yield : public basic_coro_promise_return<Controller, Ref, Value, YieldRef, YieldValue>
+{
+	using base = basic_coro_promise_return<Controller, Ref, Value, YieldRef, YieldValue>;
+
+public:
+	using base::base;
+	using yield_type = YieldRef;
+	using yield_reference = yield_type;
+
+	constexpr auto yield_value(YieldRef&& value) noexcept(noexcept(this->emplace_carry(std::declval<YieldRef&&>())))
+		-> decltype(auto) requires (std::constructible_from<YieldRef, YieldRef&&>)
+	{
+		return this->emplace_carry(std::forward<YieldRef>(value));
+	}
+
+	constexpr auto yield_value(const YieldRef& value) noexcept(noexcept(this->emplace_carry(std::declval<const YieldRef&>())))
+		-> decltype(auto) requires (!std::is_reference_v<YieldRef> && std::copy_constructible<YieldRef>)
+	{
+		return this->emplace_carry(value);
+	}
+};
+
+template <typename Controller, typename Ref, typename Value, typename YieldValue>
+class basic_coro_promise_yield<Controller, Ref, Value, void, YieldValue> :
+	public basic_coro_promise_return<Controller, Ref, Value, void, YieldValue>
+{
+	using base = basic_coro_promise_return<Controller, Ref, Value, void, YieldValue>;
+
+public:
+	using base::base;
+	using yield_type = void;
+	using yield_reference = empty;
+
+	constexpr auto yield_value(empty = {}) noexcept(noexcept(this->emplace_carry()))
+		-> decltype(auto)
+	{
+		return this->emplace_carry();
+	}
+};
+
+template <typename Controller, typename Ref, typename Value>
+class basic_coro_promise_yield<Controller, Ref, Value, void, void> :
+	public basic_coro_promise_return<Controller, Ref, Value, void, void>
+{
+	using base = basic_coro_promise_return<Controller, Ref, Value, void, void>;
+
+public:
+	using base::base;
+};
+
+template <typename Controller, typename Ref, typename Value, typename YieldRef, typename YieldValue>
+class basic_coro_promise : public detail::coro::basic_coro_promise_yield<
+	Controller, Ref, Value, YieldRef, YieldValue
+>
+{
+private:
+	using base = detail::coro::basic_coro_promise_yield<
+		Controller, Ref, Value, YieldRef, YieldValue
+	>;
+
+public:
+	using base::base;
+	using base::get_promise_state;
+	using typename base::value_type;
+	using awaitable = co_awaitable<Ref, Value>;
+
+protected:
+	using base::get_awaitable;
+};
+
+template <typename Ref, typename Value>
+class co_awaitable : public basic_coroutine<Ref, basic_coro_promise<detail::coro::simple_continuation_controller, Ref, Value>>
+{
+private:
+	using base = basic_coroutine<Ref, basic_coro_promise<detail::coro::simple_continuation_controller, Ref, Value>>;
+	
+public:
+	using base::base;
 	using base::operator=;
+};
+
+template <typename Value, template <typename> typename StateHolder = std::shared_ptr>
+class async_promise : private basic_promise<detail::coro::atomic_continuation_controller, Value, void, StateHolder>
+{
 };
 
 }

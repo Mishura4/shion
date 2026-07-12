@@ -119,6 +119,55 @@ bool tests::async_await(test& t)
 	return true;
 }
 
+template <auto>
+struct incrementer
+{
+	alignas(64) inline static std::atomic<int> incremented = 0;
+	alignas(64) inline static std::atomic<int> decremented = 0;
+	bool owns = true;
+		
+	incrementer() { ++incremented; }
+	incrementer(incrementer&& other) noexcept : owns(std::exchange(other.owns, false))
+	{
+	}
+
+	auto operator=(incrementer&& other) noexcept -> incrementer&
+	{
+		owns = std::exchange(other.owns, false);
+		return *this;
+	}
+
+	~incrementer()
+	{
+		if (owns)
+			++decremented;
+	}
+};
+
+bool tests::async_dangling(test& t)
+{
+	using inc = incrementer<__COUNTER__>;
+	std::promise<void> promise;
+	std::future<void>  future = promise.get_future();
+	std::jthread       thread;
+	{
+		auto async = shion::async<inc>{
+			[&thread, p = std::move(promise)](std::invocable<inc> auto callback) mutable -> void
+			{
+				thread = std::jthread([cb = std::move(callback), p = std::move(p)]() mutable {
+					std::this_thread::sleep_for(2s);
+					cb(inc{});
+					p.set_value_at_thread_exit();
+				});
+			}
+		};
+	}
+	auto result = future.wait_for(4s);
+	TEST_ASSERT(t, result == std::future_status::ready);
+	TEST_ASSERT(t, inc::incremented == inc::decremented);
+	return true;
+}
+
 bool tests::async_destruction(test& t)
 {
 	return true;

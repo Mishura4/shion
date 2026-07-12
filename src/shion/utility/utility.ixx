@@ -55,3 +55,5 @@ using namespace SHION_NAMESPACE ::literals;
 #include "shion/utility/unique_handle.hpp"
 #include "shion/utility/uuid.hpp"
 #include "shion/utility/bit_mask.hpp"
+#include "shion/utility/storage.hpp"
+#include "shion/utility/promise.hpp"

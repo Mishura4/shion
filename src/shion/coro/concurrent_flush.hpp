@@ -24,6 +24,9 @@
 namespace SHION_NAMESPACE
 {
 
+namespace coro
+{
+
 SHION_EXPORT template <typename T, typename Allocator = std::allocator<T>>
 class concurrent_flush
 {
@@ -38,15 +41,15 @@ public:
 		node*                     next = nullptr;
 	};
 
-	using allocator = std::allocator_traits<Allocator>::template rebind_alloc<node>;
-	using alloctraits = std::allocator_traits<allocator>;
+	using node_allocator = std::allocator_traits<Allocator>::template rebind_alloc<node>;
+	using node_alloctraits = std::allocator_traits<node_allocator>;
 
 	struct destroyer
 	{
 		constexpr destroyer() = default;
 		constexpr destroyer(const destroyer&) = delete;
 		constexpr destroyer(destroyer&&) = delete;
-		constexpr destroyer(allocator& alloc, node* init) :
+		constexpr destroyer(node_allocator& alloc, node* init) :
 			my_allocator{ &alloc },
 			current{ init }
 		{
@@ -55,7 +58,7 @@ public:
 		constexpr auto operator=(const destroyer&) -> destroyer& = delete;
 		constexpr auto operator=(destroyer&&) -> destroyer& = delete;
 
-		SHION_NO_UNIQUE_ADDRESS allocator* my_allocator;
+		SHION_NO_UNIQUE_ADDRESS node_allocator* my_allocator;
 		node*                              current;
 
 		constexpr void operator()() noexcept
@@ -69,8 +72,8 @@ public:
 		constexpr void advance() noexcept
 		{
 			node* next = current->next;
-			alloctraits::destroy(*my_allocator, current);
-			alloctraits::deallocate(*my_allocator, current, 1);
+			node_alloctraits::destroy(*my_allocator, current);
+			node_alloctraits::deallocate(*my_allocator, current, 1);
 			current = next;
 		}
 
@@ -130,6 +133,8 @@ public:
 	}
 
 public:
+	using allocator_type = node_allocator;
+	
 	constexpr concurrent_flush() noexcept(noexcept(Allocator())) = default;
 	constexpr concurrent_flush(const concurrent_flush& other) = delete;
 	constexpr concurrent_flush(concurrent_flush&& other) noexcept :
@@ -151,7 +156,7 @@ public:
 			return *this;
 
 		auto prev = _head.exchange(nullptr);
-		if constexpr (alloctraits::propagate_on_container_move_assignment::value)
+		if constexpr (node_alloctraits::propagate_on_container_move_assignment::value)
 		{
 			_allocator = std::move(other._allocator);
 			this->_push(other._head.exchange(nullptr));
@@ -165,6 +170,11 @@ public:
 			// else, we cannot move the chain, but we also don't have to destroy it since it's still owned by the other allocator
 		}
 		return *this;
+	}
+	
+	constexpr bool empty(std::memory_order order = std::memory_order::relaxed) const noexcept
+	{
+		return _head.load(order) == nullptr;
 	}
 
 	constexpr auto push(T&& value) noexcept -> T&
@@ -266,8 +276,8 @@ private:
 	template <typename... Args>
 	constexpr auto _new(Args&&... args) noexcept -> node*
 	{
-		node* ptr = alloctraits::allocate(_allocator, 1);
-		alloctraits::construct(_allocator, ptr, std::forward<Args>(args)...);
+		node* ptr = node_alloctraits::allocate(_allocator, 1);
+		node_alloctraits::construct(_allocator, ptr, std::forward<Args>(args)...);
 		return ptr;
 	}
 
@@ -278,9 +288,13 @@ private:
 		}
 	}
 
-	SHION_NO_UNIQUE_ADDRESS allocator _allocator;
-	std::atomic<node*>                _head;
+	SHION_NO_UNIQUE_ADDRESS node_allocator _allocator;
+	std::atomic<node*>                     _head;
 };
+
+}
+
+SHION_EXPORT using coro::concurrent_flush;
 
 }
 
