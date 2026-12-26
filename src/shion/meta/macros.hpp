@@ -20,5 +20,11 @@
 #	define SHION_CONST_OPERATOR_CALL const
 #endif
 
+#ifdef __cpp_lib_constexpr_atomic
+#	define SHION_CONSTEXPR_ATOMIC constexpr
+#else
+#	define SHION_CONSTEXPR_ATOMIC
+#endif
+
 #endif /* SHION_META_MACROS_H_ */
 

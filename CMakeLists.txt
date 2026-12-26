@@ -11,15 +11,20 @@ option(SHION_BUILD_CORO "Whether to build the coroutine part of the library" on)
 option(SHION_BUILD_IO "Whether to build the I/O part of the library" on)
 option(SHION_BUILD_CONTAINERS "Whether to build the containers part of the library" on)
 option(SHION_BUILD_TESTS "Whether to build the tests" on)
+
+if (CMAKE_VERSION VERSION_GREATER_EQUAL 4.5)
+	option(SHION_USE_CMAKE_IMPORT_STD "Whether to use CMake's import std feature" on)
+else ()
+	option(SHION_USE_CMAKE_IMPORT_STD "Whether to use CMake's import std feature" off)
+endif ()
+
 set(SHION_STD_MODULE_LOCATION "" CACHE STRING "Specify a custom location for the std module, or build it if empty")
 
 set(CMAKE_CXX_STANDARD 23)
 
 if (LINUX)
-	option(SHION_USE_CMAKE_IMPORT_STD "Whether to use CMake's import std feature" off)
 	option(SHION_EXTERN_MODULES "Whether to wrap the module symbols in `extern \"C++\"` for traditional linkage" on)
 else ()
-	option(SHION_USE_CMAKE_IMPORT_STD "Whether to use CMake's import std feature" off)
 	option(SHION_EXTERN_MODULES "Whether to wrap the module symbols in `extern \"C++\"` for traditional linkage" on)
 endif ()
 

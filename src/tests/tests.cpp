@@ -36,6 +36,10 @@ namespace shion::tests
 std::vector<test_suite> init() {
 	std::vector<test_suite> ret;
 
+	auto& common = ret.emplace_back("Common");
+	common.make_test("bitset operations", &bitset_operations);
+	common.make_test("bitset range", &bitset_range);
+
 	auto& containers = ret.emplace_back("Containers");
 	containers.make_test("hive with trivial type", &hive_test_trivial);
 	containers.make_test("hive with non-trivial type", &hive_test_nontrivial);

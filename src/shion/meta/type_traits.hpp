@@ -275,6 +275,51 @@ concept boolean_testable = detail::boolean_testable_impl<T> && requires (T&& t)
 	{ !std::forward<T>(t) } -> detail::boolean_testable_impl;
 };
 
+SHION_EXPORT template <typename T>
+concept referenceable = !std::same_as<std::remove_cv_t<T>, void>;
+
+SHION_EXPORT template <typename T, typename U>
+concept weakly_equality_comparable_with = requires (const std::remove_reference_t<T>& t, const std::remove_reference_t<U>& u)
+{
+	{ t == u } -> boolean_testable;
+	{ t != u } -> boolean_testable;
+	{ u == t } -> boolean_testable;
+	{ u != t } -> boolean_testable;
+};
+
+SHION_EXPORT template <typename T>
+concept weakly_equality_comparable = weakly_equality_comparable_with<T, T>;
+
+/**
+ * @brief Watered-down version of https://cppreference.com/cpp/concepts#Equality_preservation
+ * 
+ * @details We cannot check that == does actually preserve the values of the objects,
+ * but we can assume that it does if `a = b`, `a == b`, and `a = std::move(b)` are all valid expressions.
+ */
+SHION_EXPORT template <typename T>
+concept weakly_equality_preserving = weakly_equality_comparable<T> && std::copyable<T> && std::movable<T>;
+
+/**
+ * @brief Watered-down version of https://cppreference.com/cpp/iterator/is-integer-like
+ * 
+ * @details Mainly missing the requirement that T{} == 0, because we can't check in the concept without
+ * requiring that to be a constant expression, which is not always the case for user-defined types.
+ * 
+ * Also missing:
+ * - `static_cast<bool>(T)` is equivalent to `(T != 0)`
+ * - type can represent 2^N consecutive integers
+ * because we can't check those due to language limitations.
+ */
+SHION_EXPORT template <typename T>
+concept integer_like =
+	std::integral<T> ||
+	(
+		std::is_class_v<T> &&
+		std::constructible_from<T> &&
+		boolean_testable<T> &&
+		std::regular<T> &&
+		std::three_way_comparable<std::strong_ordering>
+	);
 }
 
 #endif

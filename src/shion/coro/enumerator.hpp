@@ -103,7 +103,7 @@ private:
 	friend promise_type;
 
 public:
-	using awaitable = basic_awaitable<reference, detail::coro::promise_state_accessor<typename promise_type::promise_state&>>;
+	using awaitable = basic_awaitable<reference, detail::coro::promise_state_accessor<typename promise_type::promise_state_type&>>;
 
 	using base::base;
 	

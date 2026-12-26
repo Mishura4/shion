@@ -5,6 +5,7 @@ module;
 
 #if _WIN32
 #include <Windows.h>
+#include <assert.h>
 #endif
 
 #if !SHION_IMPORT_STD
@@ -27,4 +28,5 @@ import std;
 #endif
 
 #include "exception.cpp"
+#include "debug_print.cpp"
 #include "assert.cpp"

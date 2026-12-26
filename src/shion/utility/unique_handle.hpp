@@ -292,7 +292,7 @@ constexpr void destroy(T* value) noexcept(std::is_nothrow_destructible_v<T>)
 }
 
 template <typename T>
-	requires (std::constructible_from<std::remove_reference_t<T>> && std::is_move_assignable_v<std::remove_reference_t<T>>)
+	requires (std::constructible_from<std::remove_reference_t<T>> && std::movable<std::remove_reference_t<T>>)
 constexpr auto release(T&& value) noexcept(
 	std::is_nothrow_constructible_v<std::remove_reference_t<T>> && std::is_nothrow_move_assignable_v<std::remove_reference_t<T>>
 )

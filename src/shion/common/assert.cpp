@@ -15,6 +15,7 @@
 
 	#if _WIN32
 		#include <Windows.h>
+		#include <corecrt.h>
 	#endif
 
 	#if SHION_IMPORT_STD

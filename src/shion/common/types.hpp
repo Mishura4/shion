@@ -85,6 +85,30 @@ struct noop_r_t {
 inline constexpr auto noop = noop_t{};
 inline constexpr auto noop_r = noop_r_t{};
 
+namespace detail
+{
+
+void _literal_failure();
+
+}
+
+template <std::equality_comparable auto N>
+struct literal
+{
+	using type = decltype(N);
+	
+	consteval literal(decltype(N) value) noexcept
+	{
+		if (value != N)
+			detail::_literal_failure();
+	};
+	
+	constexpr operator const type&() const noexcept
+	{
+		return N;
+	}
+};
+
 struct empty {};
 
 struct dummy_t {};
@@ -127,6 +151,23 @@ concept storage_buffer = storage_range<T>
 struct uninitialized_t {};
 
 inline constexpr auto uninitialized = uninitialized_t{};
+
+template <typename... Args>
+inline constexpr std::size_t padded_size = 0;
+
+template <typename T, typename U, typename... Args>
+inline constexpr std::size_t padded_size<T, U, Args...> = (sizeof(T) + ((sizeof(T) % alignof(U) == 0) ? 0 : alignof(U) - sizeof(T) % alignof(U))) + padded_size<U, Args...>;
+
+template <typename T>
+inline constexpr std::size_t padded_size<T> = sizeof(T);
+
+template <size_t N, typename... Args>
+using padding_bytes = std::byte[N - (padded_size<Args...> % N)];
+
+static_assert(std::same_as<padding_bytes<64, char>, std::byte[64 - 1]>);
+static_assert(std::same_as<padding_bytes<64, int, char>, std::byte[64 - alignof(int) - alignof(char)]>);
+static_assert(std::same_as<padding_bytes<64, char, int>, std::byte[64 - alignof(int) * 2]>);
+static_assert(std::same_as<padding_bytes<64, void*[64 / alignof(void*)], int>, std::byte[64 - alignof(int)]>);
 
 // I really don't want to put this here, but because MSVC struggles to
 // export partial specializations of third-party types,

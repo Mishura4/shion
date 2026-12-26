@@ -17,11 +17,16 @@ module;
 #	include <version>
 #	include <variant>
 #	include <atomic>
+#	include <syncstream>
+#	include <print>
+#	include <format>
+#	include <iostream>
 #endif
 
 #include <cstddef>
 #include <cstdint>
 #include <cassert>
+#include <climits>
 
 export module shion:common;
 
@@ -35,5 +40,7 @@ import std;
 #include "shion/common/types.hpp"
 #include "shion/common/cast.hpp"
 #include "shion/common/literals.hpp"
+#include "shion/common/bitset.hpp"
 #include "shion/common/exception.hpp"
 #include "shion/common/tools.hpp"
+#include "shion/common/debug_print.hpp"

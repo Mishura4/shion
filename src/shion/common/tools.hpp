@@ -11,9 +11,11 @@
 #    include <cassert>
 #    include <ranges>
 #    include <optional>
+#    include <memory>
 #endif
 
-namespace shion {
+namespace shion
+{
 
 SHION_EXPORT struct inconstructible final {
 	inconstructible() = delete;
@@ -26,6 +28,9 @@ SHION_EXPORT struct inconstructible final {
 
 SHION_EXPORT template <typename T>
 using non_void = typename std::conditional<std::is_void<T>::value, inconstructible, T>;
+
+SHION_EXPORT template <typename Allocator, typename RebindTo, typename DefaultAllocator = std::allocator<void>>
+using allocator_rebind = std::allocator_traits<std::conditional_t<std::is_void_v<Allocator>, DefaultAllocator, Allocator>>::template rebind_alloc<RebindTo>;
 
 SHION_EXPORT template <typename T>
 struct make_complete_t
@@ -234,32 +239,104 @@ constexpr auto do_get_unchecked(V&& value) -> decltype(auto)
 
 }
 
-template <size_t N, typename V>
+SHION_EXPORT template <size_t N, typename V>
 constexpr auto get(V&& value) -> decltype(auto)
 {
 	using std::get;
 	return detail::do_get<N>(static_cast<V&&>(value));
 }
 
-template <typename T, typename V>
+SHION_EXPORT template <typename T, typename V>
 constexpr auto get(V&& value) -> decltype(auto)
 {
 	using std::get;
 	return detail::do_get<T>(static_cast<V&&>(value));
 }
 
-template <size_t N, typename V>
+SHION_EXPORT template <size_t N, typename V>
 constexpr auto get_unchecked(V&& value) -> decltype(auto)
 {
 	return detail::do_get_unchecked<N>(static_cast<V&&>(value));
 }
 
-template <typename T, typename V>
+SHION_EXPORT template <typename T, typename V>
 constexpr auto get_unchecked(V&& value) -> decltype(auto)
 {
 	return detail::do_get_unchecked<T>(static_cast<V&&>(value));
 }
 
+SHION_EXPORT template <typename T>
+class observer_ptr
+{
+public:
+	constexpr observer_ptr() noexcept = default;
+	constexpr observer_ptr(const observer_ptr&) = default;
+	constexpr observer_ptr(observer_ptr&& other) noexcept :
+		_ptr(std::exchange(other._ptr, nullptr))
+	{}
+	
+	explicit(false) constexpr observer_ptr(T* ptr) noexcept : _ptr(ptr)
+	{
+	}
+	
+	explicit(false) constexpr observer_ptr(std::nullptr_t) noexcept : _ptr(nullptr)
+	{
+	}
+	
+	constexpr auto operator=(const observer_ptr&) -> observer_ptr& = default;
+	constexpr auto operator=(observer_ptr&& other) noexcept -> observer_ptr&
+	{
+		_ptr = std::exchange(other._ptr, nullptr);
+		return *this;
+	}
+	
+	constexpr auto operator*() -> T&
+	{
+		SHION_ASSERT(_ptr != nullptr);
+		return *_ptr;
+	}
+	
+	constexpr auto operator->() -> T*
+	{
+		SHION_ASSERT(_ptr != nullptr);
+		return _ptr;
+	}
+	
+	constexpr explicit operator bool() const noexcept
+	{
+		return _ptr != nullptr;
+	}
+	
+	constexpr operator T*() const noexcept
+	{
+		return _ptr;
+	}
+	
+	constexpr friend void swap(observer_ptr& lhs, observer_ptr& rhs) noexcept
+	{
+		std::swap(lhs._ptr, rhs._ptr);
+	}
+	
+	constexpr friend auto operator<=>(const observer_ptr&, const observer_ptr&) = default;
+
+private:
+	T* _ptr;
+};
+
+SHION_EXPORT struct move_only_skeleton
+{
+	constexpr move_only_skeleton() = default;
+	constexpr move_only_skeleton(move_only_skeleton&&) = default;
+	constexpr move_only_skeleton(move_only_skeleton const &) = delete;
+	constexpr auto operator=(move_only_skeleton&&) -> move_only_skeleton& = default;
+	constexpr auto operator=(move_only_skeleton const&) -> move_only_skeleton& = delete;
+};
+
 }
+
+template <typename T>
+struct std::hash<SHION_NAMESPACE::observer_ptr<T>> : std::hash<T*>
+{
+};
 
 #endif /* SHION_TOOLS_TOOLS_H_ */

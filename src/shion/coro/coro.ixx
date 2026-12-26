@@ -5,6 +5,7 @@ module;
 #include <shion/meta/macros.hpp>
 
 #if !SHION_IMPORT_STD
+#include <climits>
 #include <algorithm>
 #include <atomic>
 #include <atomic>

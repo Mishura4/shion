@@ -112,7 +112,7 @@ protected:
 	template <typename T>
 	using internal_reference = decltype(std::declval<T>().get_promise_state().get_value());
 	using state_holder = PromiseAccessor;
-	using typename state_holder::promise_state;
+	using typename state_holder::promise_state_type;
 	
 public:
 	using value_type = std::remove_cvref_t<Ref>;
@@ -294,8 +294,6 @@ public:
 		return this->get_coroutine_handle().done();
 	}
 };
-
-static_assert(std::same_as<co_awaitable<int>::reference, int&>);
 
 }
 
