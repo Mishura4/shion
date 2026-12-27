@@ -128,11 +128,11 @@ public:
 	>;
 
 	constexpr basic_awaitable_impl() noexcept = default;
-	constexpr basic_awaitable_impl(const basic_awaitable_impl&) noexcept = delete;
+	constexpr basic_awaitable_impl(const basic_awaitable_impl&) noexcept = default;
 	constexpr basic_awaitable_impl(basic_awaitable_impl&&) noexcept = default;
 	constexpr ~basic_awaitable_impl() = default;
 
-	constexpr auto operator=(const basic_awaitable_impl&) noexcept -> basic_awaitable_impl& = delete;
+	constexpr auto operator=(const basic_awaitable_impl&) noexcept -> basic_awaitable_impl& = default;
 	constexpr auto operator=(basic_awaitable_impl&&) noexcept -> basic_awaitable_impl& = default;
 
 	static constexpr bool is_nothrow_ready = noexcept(std::declval<state_holder&>().ready());
@@ -195,7 +195,7 @@ protected:
 		{
 			if (state.has_exception())
 			{
-				throw _get_exception(std::forward<T>(state));
+				std::rethrow_exception(_get_exception(std::forward<T>(state)));
 			}
 		}
 		if constexpr (!std::is_void_v<Ref>)
@@ -335,26 +335,6 @@ public:
 		this->_resume(this->state_holder::get_promise_state());
 	}
 
-	constexpr auto get() const -> void
-	{
-		SHION_ASSERT(this->valid());
-		if (!this->await_ready())
-			throw std::bad_optional_access();
-		return await_resume();
-	}
-};
-
-SHION_EXPORT template <typename Ref, typename Promise>
-class basic_coroutine : public basic_awaitable<Ref, detail::coro::promise_state_owner<std::coroutine_handle<Promise>>>
-{
-private:
-	using base = basic_awaitable<Ref, detail::coro::promise_state_owner<std::coroutine_handle<Promise>>>;
-
-public:
-	using promise_type = Promise;
-	using base::base;
-	using base::operator=;
-
 	template <typename Other>
 	[[nodiscard]] constexpr auto await_suspend(std::coroutine_handle<Other> suspended_coroutine) noexcept(base::is_nothrow_suspend) -> detail::coro::coro_handle<>
 	{
@@ -377,7 +357,33 @@ public:
 			return suspended_coroutine;
 		}
 	}
+
+	constexpr auto get() const -> void
+	{
+		SHION_ASSERT(this->valid());
+		if (!this->await_ready())
+			throw std::bad_optional_access();
+		return await_resume();
+	}
+};
+
+template <typename Ref, typename Promise, template <typename> typename Owner>
+class basic_coroutine : public basic_awaitable<Ref, Owner<Promise>>
+{
+private:
+	using base = basic_awaitable<Ref, Owner<Promise>>;
+
+public:
+	using promise_type = Promise;
+	using base::base;
 	
+	basic_coroutine() = default;
+	basic_coroutine(basic_coroutine&&) = default;
+	basic_coroutine(basic_coroutine const&) = delete;
+
+	basic_coroutine& operator=(basic_coroutine&&) = default;
+	basic_coroutine& operator=(basic_coroutine const&) = delete;
+
 	constexpr bool done() const noexcept
 	{
 		SHION_ASSERT(this->is_valid_state());

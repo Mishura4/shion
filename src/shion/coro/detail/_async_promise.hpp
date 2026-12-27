@@ -73,6 +73,7 @@ protected:
 public:
 	using simple_continuation_controller::has_awaiter;
 	using simple_continuation_controller::release_awaiter;
+	using simple_continuation_controller::grab;
 
 	auto await(detail::coro::std_coroutine::coroutine_handle<> handle)
 	{

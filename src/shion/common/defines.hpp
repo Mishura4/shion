@@ -200,4 +200,6 @@
 
 #define SHION_ASSUME(cond) SHION_ASSERT(cond)
 
+#include <version>
+
 #endif /* SHION_BASE_H_ */

@@ -12,12 +12,18 @@ namespace SHION_NAMESPACE
 namespace coro
 {
 
+template <typename T>
+class promise_state_owner;
+
 }
 
 namespace detail::coro
 {
 
 using namespace shion::coro;
+
+template <typename T>
+using coroutine_promise_owner = promise_state_owner<std::coroutine_handle<T>>;
 
 }
 
@@ -169,6 +175,9 @@ class async;
 SHION_EXPORT template <typename Reference = void, typename Value = void, typename Allocator = void>
 class task;
 
+SHION_EXPORT template <typename Reference = void, typename Value = void, typename Allocator = void>
+class shared_task;
+
 SHION_EXPORT template <typename Reference = void, typename Value = void>
 class coroutine;
 
@@ -215,8 +224,9 @@ class basic_awaitable;
  * 
  * @tparam Ref Type of the returned value
  * @tparam Promise Coroutine promise type.
+ * @tparam Owner The owning logic for this coroutine.
  */
-SHION_EXPORT template <typename Ref, typename Promise>
+SHION_EXPORT template <typename Ref, typename Promise, template <typename> typename Owner = detail::coro::coroutine_promise_owner>
 class basic_coroutine;
 
 }
@@ -256,5 +266,6 @@ SHION_EXPORT template <typename Value> using promise = async_promise<Value>;
 SHION_EXPORT using coro::async;
 SHION_EXPORT using coro::coroutine;
 SHION_EXPORT using coro::task;
+SHION_EXPORT using coro::shared_task;
 
 } // namespace shion

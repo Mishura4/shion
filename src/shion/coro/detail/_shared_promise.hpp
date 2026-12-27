@@ -185,9 +185,17 @@ public:
 	{
 		// Nothing to do here. This is only for the atomic controller
 	}
+
+	void grab() noexcept
+	{
+		_num_tasks.fetch_add(1, std::memory_order_relaxed);
+	}
 	
 	bool abandon() noexcept
 	{
+		if (_num_tasks.fetch_sub(1, std::memory_order_acq_rel) > 1)
+			return false;
+
 		debug_print("Abandon: notifying awaiters");
 		auto flushed = this->flush([](coro_handle<> handle)
 		{
@@ -208,7 +216,7 @@ public:
 			}
 		});
 		debug_print("Flushed {} awaiters", flushed);
-		return flushed == 0;
+		return true;
 	}
 
 	bool done(std::memory_order order = std::memory_order_relaxed) const noexcept
@@ -241,12 +249,17 @@ public:
 
 private:
 	/**
-	 * @brief Node containing a dummy coroutine, emptied when the queue is resumed.
+	 * @brief Node containing a dummy coroutine, emptied when the queue is resumed i.e. when the coroutine finishes.
 	 * 
 	 * @details This allows us to check if the queue has been resumed by checking
 	 * if the mother node is still in the queue.
 	 */
 	_flush_node* _mother_node = nullptr;
+
+	/**
+	 * @brief Ref counter for the number of tasks having access to this coroutine.
+	 */
+	std::atomic<ssize_t> _num_tasks = 2;
 };
 
 }

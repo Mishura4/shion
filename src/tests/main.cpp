@@ -43,7 +43,7 @@ int main() {
 	std::atomic finished = false;
 	auto tests = tests::init();
 
-	auto th = tests::dthread([&] -> shion::coro::job {
+	auto th = std::jthread([](std::vector<tests::test_suite>& tests, std::atomic<bool>& finished, decltype(max_time)& max_time) -> shion::coro::job {
 		using namespace shion::coro;
 		std::vector<async<>> tasks;
 		for (tests::test_suite &suite : tests) {
@@ -62,7 +62,7 @@ int main() {
 		}
 		finished = true;
 		cv.notify_all();
-	});
+	}, std::ref(tests), std::ref(finished), std::ref(max_time));
 
 	std::mutex m;
 	std::unique_lock l{m};
@@ -78,6 +78,7 @@ int main() {
 	if (!finished) {
 		finished = true;
 		g_logger->info("Timing out suite");
+		th.detach();
 		std::this_thread::sleep_for(std::chrono::seconds(5));
 	}
 

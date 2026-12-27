@@ -25,6 +25,25 @@ inline const auto starting_str = "[\u001b[94mSTARTING\u001b[0m]";
 inline const auto skipped_str = "[\u001b[33mSKIPPED\u001b[0m]";
 inline const auto success_str = "[\u001b[32mSUCCESS\u001b[0m]";
 
+struct raii_tracker
+{
+	int* c;
+
+	raii_tracker();
+	raii_tracker(raii_tracker&& t) noexcept : c(std::exchange(t.c, nullptr)) {}
+	raii_tracker(int& counter) : c(&counter) { ++(*c); }
+	~raii_tracker()
+	{
+		if (c)
+			--*c;
+	}
+
+	raii_tracker &operator=(raii_tracker&& t) noexcept {
+		c = std::exchange(t.c, nullptr);
+		return *this;
+	}
+};
+
 class test {
 public:
 	enum class status {

@@ -186,7 +186,7 @@ struct promise_value_layer<Controller, void, Carry> : public promise_state_base<
 	constexpr auto emplace_value() noexcept(is_nothrow_set_value<Resume>)
 	{
 		auto handle = this->template acquire_set_value<Resume>();
-		this->template emplace<0>();
+		this->result_type::template emplace<0>();
 		return std::move(handle);
 	}
 };
@@ -332,6 +332,8 @@ public:
 	{
 		return awaiter != std::noop_coroutine();
 	}
+
+	static constexpr void grab() noexcept {}
 
 	static constexpr bool abandon() noexcept
 	{
@@ -777,10 +779,12 @@ public:
 	}
 };
 
-SHION_EXPORT template <typename T>
+template <typename T>
 class promise_state_owner : public promise_state_accessor<T>
 {
 private:
+	using base = promise_state_accessor<T>;
+
 	constexpr void _abandon(auto&& state)
 	{
 		bool abandoned = true;
@@ -796,16 +800,21 @@ private:
 		};
 
 		if constexpr (requires { state.abandon(this); })
-			abandoned = promise_state_accessor<T>::get_promise_state(state).abandon(this);
+			abandoned = base::get_promise_state(state).abandon(this);
 		else
-			abandoned = promise_state_accessor<T>::get_promise_state(state).abandon();
+			abandoned = base::get_promise_state(state).abandon();
 	}
 
 public:
-	using promise_state_accessor<T>::promise_state_accessor;
-	
-	constexpr promise_state_owner() = default;
-	explicit constexpr promise_state_owner(const promise_state_owner&) = default;
+	using base::base;
+
+	explicit constexpr promise_state_owner(const promise_state_owner& other) requires (std::copy_constructible<base>) :
+		base(other)
+	{
+		if (base::is_valid_state())
+			base::grab();
+	}
+
 	constexpr promise_state_owner(promise_state_owner&&) = default;
 	constexpr ~promise_state_owner()
 	{
