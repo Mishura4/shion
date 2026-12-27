@@ -1,0 +1,41 @@
+{
+  "version": 8,
+  "include": [ "base.json" ],
+  "configurePresets": [
+    {
+      "name": "linux-base",
+      "displayName": "Linux Base",
+      "hidden": true,
+      "description": "Target a Linux system.",
+      "inherits": "base",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      },
+      "vendor": {
+        "microsoft.com/VisualStudioRemoteSettings/CMake/1.0": {
+          "sourceDir": "$env{HOME}/.vs/$ms{projectDirName}",
+          "copySourcesOptions": {
+            "exclusionList": [ ".vs", "_ReSharper.Caches", "out", "bin", "obj", "**.exe", "doc", "log", "*.exe", "*.obj", "*.ilk", "*.pdb", "*.lib", "*/x64/*", "build" ]
+          }
+        }
+      }
+    },
+    {
+      "name": "linux-remote-base",
+      "displayName": "Linux Remote Base",
+      "hidden": true,
+      "description": "Target the Windows Subsystem for Linux (WSL) or a remote Linux system.",
+      "inherits": "linux-base",
+      "vendor": {
+        "microsoft.com/VisualStudioRemoteSettings/CMake/1.0": {
+          "sourceDir": "$env{HOME}/.vs/$ms{projectDirName}",
+          "copySourcesOptions": {
+            "exclusionList": [ ".vs", "_ReSharper.Caches", "out", "bin", "obj", "**.exe", "doc", "log", "*.exe", "*.obj", "*.ilk", "*.pdb", "*.lib", "*/x64/*", "build" ]
+          }
+        }
+      }
+    }
+  ]
+}

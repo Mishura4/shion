@@ -1,0 +1,50 @@
+{
+  "version": 8,
+  "include": [ "windows-base.json " ],
+  "configurePresets": [
+    {
+      "name": "clang-cl",
+      "description": "Target Windows with the LLVM development environment.",
+      "hidden": true,
+      "inherits": "windows-base",
+      "cacheVariables": {
+        "CMAKE_C_COMPILER": "clang-cl.exe",
+        "CMAKE_CXX_COMPILER": "clang-cl.exe",
+        "CMAKE_RC_COMPILER": "llvm-rc.exe"
+      }
+    },
+    {
+      "name": "clang-cl-x64",
+      "displayName": "Clang-cl x64",
+      "description": "Target Windows (64-bit) with the LLVM development environment.",
+      "inherits": "clang-cl",
+      "architecture": {
+        "value": "x64",
+        "strategy": "external"
+      }
+    },
+  ],
+  "buildPresets": [
+    {
+      "name": "clang-cl-x64-debug",
+      "displayName": "Clang-cl x64 Debug",
+      "description": "Target Windows (64-bit) with the LLVM development environment. (Debug)",
+      "configurePreset": "clang-cl-x64",
+      "configuration": "Debug"
+    },
+    {
+      "name": "clang-cl-x64-release",
+      "displayName": "Clang-cl x64 Release",
+      "description": "Target Windows (64-bit) with the LLVM development environment. (Release)",
+      "configurePreset": "clang-cl-x64",
+      "configuration": "Release"
+    },
+    {
+      "name": "clang-cl-x64-release-debug",
+      "displayName": "Clang-cl x64 Release+Debug",
+      "description": "Target Windows (64-bit) with the LLVM development environment. (RelWithDebInfo)",
+      "configurePreset": "clang-cl-x64",
+      "configuration": "RelWithDebInfo"
+    }
+  ]
+}

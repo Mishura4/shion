@@ -1,0 +1,13 @@
+{
+  "version": 8,
+  "configurePresets": [
+    {
+      "name": "base",
+      "displayName": "Base",
+      "hidden": true,
+      "generator": "Ninja Multi-Config",
+      "binaryDir": "${sourceDir}/out/build/${presetName}",
+      "installDir": "${sourceDir}/out/install/${presetName}"
+    }
+  ]
+}

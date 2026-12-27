@@ -1,0 +1,36 @@
+{
+  "version": 8,
+  "include": [ "base.json" ],
+  "configurePresets": [
+    {
+      "name": "msys2-ucrt-gcc",
+      "hidden": true,
+      "displayName": "MSYS2 UCRT64 GCC",
+      "description": "Target Windows with the MSYS2 UCRT64 development environment",
+      "inherits": "base",
+      "toolchainFile": "cmake/toolchains/msys2-ucrt-gcc.cmake",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "environment": {
+        "PATH": "$env{MSYS_DIR}/ucrt64/bin;$penv{PATH}"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "msys2-ucrt-gcc-debug",
+      "displayName": "MSYS2 UCRT64 GCC (Debug)",
+      "configurePreset": "msys2-ucrt-gcc",
+      "configuration": "Debug"
+    },
+    {
+      "name": "msys2-ucrt-gcc-release",
+      "displayName": "MSYS2 UCRT64 GCC (Release)",
+      "configurePreset": "msys2-ucrt-gcc",
+      "configuration": "Release"
+    }
+  ]
+}

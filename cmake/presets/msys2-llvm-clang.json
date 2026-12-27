@@ -1,0 +1,35 @@
+{
+  "version": 8,
+  "include": [ "base.json" ],
+  "configurePresets": [
+    {
+      "name": "msys2-llvm-clang",
+      "hidden": true,
+      "description": "Target Windows with the MSYS2 LLVM development environment",
+      "inherits": "base",
+      "toolchainFile": "cmake/toolchains/msys2-llvm-clang.cmake",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "environment": {
+        "PATH": "$env{MSYS_DIR}/ucrt64/bin;$penv{PATH}"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "msys2-llvm-clang-debug",
+      "displayName": "MSYS2 LLVM Clang (Debug)",
+      "configurePreset": "msys2-llvm-clang",
+      "configuration": "Debug"
+    },
+    {
+      "name": "msys2-llvm-clang-release",
+      "displayName": "MSYS2 LLVM Clang (Release)",
+      "configurePreset": "msys2-llvm-clang",
+      "configuration": "Release"
+    }
+  ]
+}
