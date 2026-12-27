@@ -7,6 +7,7 @@
 #	include <array>
 #	include <cstddef>
 #	include <climits>
+#	include <bit>
 #endif
 
 namespace SHION_NAMESPACE

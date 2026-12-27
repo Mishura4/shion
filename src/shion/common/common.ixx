@@ -21,6 +21,8 @@ module;
 #	include <print>
 #	include <format>
 #	include <iostream>
+#	include <bit>
+#	include <algorithm>
 #endif
 
 #include <cstddef>

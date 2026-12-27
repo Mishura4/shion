@@ -4,7 +4,7 @@
 
 #if !SHION_BUILDING_MODULES
 #include <shion/common.hpp>
-#include <shion/coro/coro.hpp>
+#include <shion/coro/coro_common.hpp>
 #include <shion/coro/awaitable.hpp>
 
 #include <utility>
@@ -18,359 +18,62 @@
 #include <iostream> // std::cerr in final_suspend
 #endif
 
-namespace SHION_NAMESPACE {
+namespace SHION_NAMESPACE
+{
 
-SHION_EXPORT struct task_dummy
+namespace detail::coro
+{
+
+struct task_dummy
 {
 	int* handle_dummy = nullptr;
 };
 
-namespace detail {
+}
 
-/* Internal cogwheels for shion::task */
-namespace task {
+namespace detail::coro
+{
 
-/**
- * @brief A @ref shion::task "task"'s promise_t type, with special logic for handling nested tasks.
- *
- * @tparam R Return type of the task
- */
-template <typename R>
-struct promise_t;
+template <typename Reference, typename Value, typename Allocator>
+class task_promise : public basic_coro_promise<detail::coro::shared_continuation_controller<Allocator>, Reference, Value>
+{
+	using base = basic_coro_promise<detail::coro::shared_continuation_controller<Allocator>, Reference, Value>;
 
-/**
- * @brief The object automatically co_await-ed at the end of a @ref shion::task "task". Ensures nested coroutine chains are resolved, and the promise_t cleans up if it needs to.
- *
- * @tparam R Return type of the task
- */
-template <typename R>
-struct final_awaiter;
+public:
+	using base::base;
+	using base::operator=;
+	using awaitable = task<Reference, Value, Allocator>;
 
-/**
- * @brief Alias for <a href="https://en.cppreference.com/w/cpp/coroutine/coroutine_handle"std::coroutine_handle</a> for a @ref shion::task "task"'s @ref promise_t.
- *
- * @tparam R Return type of the task
- */
-template <typename R>
-using handle_t = std_coroutine::coroutine_handle<promise_t<R>>;
+	constexpr static auto initial_suspend() -> std::suspend_never { return {}; }
+};
 
-} // namespace task
+}
 
-} // namespace detail
+namespace coro
+{
 
 /**
  * @class task task.h coro/task.h
- * @brief A coroutine task. It starts immediately on construction and can be co_await-ed, making it perfect for parallel coroutines returning a value.
+ * @brief A coroutine task. It starts immediately on construction and can be co_await-ed by multiple clients, making it perfect for parallel coroutines returning a value.
  */
-template <typename Reference, typename Value>
-class task : public detail::coro::awaitable<detail::task::handle_t<Reference>> {
-	using promise_type = detail::task::promise_t<Reference>;
-	using awaitable_base = detail::coro::awaitable<detail::task::handle_t<Reference>>;
-	using handle_t = detail::task::handle_t<Reference>;
-	using state_flags = detail::coro::state_flags;
-
-	friend promise_type;
-protected:
-	/**
-	 * @brief Construct from a coroutine handle. Internal use only
-	 */
-	explicit task(handle_t handle_) : awaitable_base(handle_) {}
+template <typename Reference, typename Value, typename Allocator>
+class task : public basic_coroutine<Reference, detail::coro::task_promise<Reference, Value, Allocator>>
+{
+	using base = basic_coroutine<Reference, detail::coro::task_promise<Reference, Value, Allocator>>;
 
 public:
-	/**
-	 * @brief Destructor.
-	 *
-	 * Destroys the handle. If the task is still running, it will be cancelled.
-	 */
-	~task() {
-		if (awaitable_base::valid() && !awaitable_base::release())
-		{
-			cancel();
-		}
-	}
-
-	/**
-	 * @brief Function to check if the task has finished its execution entirely
-	 *
-	 * @return bool Whether the task is finished.
-	 */
-	[[nodiscard]] bool done() const noexcept
-	{
-		return awaitable_base::valid() && awaitable_base::get_promise().done();
-	}
-
-	/**
-	 * @brief Cancel the task, it will stop the next time it uses co_await. On co_await-ing this task, throws shion::task_cancelled_exception.
-	 *
-	 * @return *this
-	 */
-	task& cancel() & noexcept {
-		SHION_ASSERT(this->valid());
-		awaitable_base::get_promise().cancel();
-		return *this;
-	}
-
-	/**
-	 * @brief Cancel the task, it will stop the next time it uses co_await. On co_await-ing this task, throws shion::task_cancelled_exception.
-	 *
-	 * @return *this
-	 */
-	task&& cancel() && noexcept {
-		awaitable_base::get_promise().cancel();
-		return *this;
-	}
+	using base::base;
+	using base::operator=;
 };
 
-namespace detail::task {
-/**
- * @brief Awaitable returned from task::promise_t's final_suspend. Resumes the parent and cleans up its handle if needed
- */
-template <typename R>
-struct final_awaiter {
-	/**
-	 * @brief Always suspend at the end of the task. This allows us to clean up and resume the parent
-	 */
-	[[nodiscard]] static bool await_ready() noexcept {
-		return false;
-	}
-
-	/**
-	 * @brief The suspension logic of the coroutine when it finishes. Always suspend the caller, meaning cleaning up the handle is on us
-	 *
-	 * @param handle The handle of this coroutine
-	 * @return std::coroutine_handle<> Handle to resume, which is either the parent if present or std::noop_coroutine() otherwise
-	 */
-	[[nodiscard]] static std_coroutine::coroutine_handle<> await_suspend(handle_t<R> handle) noexcept;
-
-	/**
-	 * @brief Function called when this object is co_awaited by the standard library at the end of final_suspend. Do nothing, return nothing
-	 */
-	static void await_resume() noexcept {}
-};
-
-/**
- * @brief Base implementation of task::promise_t, without the logic that would depend on the return type. Meant to be inherited from
- */
-template <typename R>
-struct promise_base : async_promise<R> {
-	/**
-	 * @brief Whether the task is cancelled or not.
-	 */
-	std::atomic<bool> cancelled = false;
-
-#ifdef SHION_CORO_TEST
-	promise_base() {
-		++coro_alloc_count<promise_base>;
-	}
-
-	~promise_base() {
-		--coro_alloc_count<promise_base>;
-	}
-#endif
-
-	/**
-	 * @brief Function called by the standard library when the coroutine is created.
-	 *
-	 * @return <a href="https://en.cppreference.com/w/cpp/coroutine/suspend_never">std::suspend_never</a> Don't suspend, the coroutine starts immediately.
-	 */
-	[[nodiscard]] std_coroutine::suspend_never initial_suspend() const noexcept {
-		return {};
-	}
-
-	/**
-	 * @brief Function called by the standard library when an exception is thrown and not caught in the coroutine.
-	 *
-	 * Stores the exception pointer to rethrow on co_await. If the task object is destroyed and was not cancelled, throw instead
-	 */
-	void unhandled_exception() {
-		if ((this->state.load() == coro::state_flags::sf_broken) && !cancelled) {
-			throw;
-		}
-		this->template set_exception<false>(std::current_exception());
-	}
-
-	/**
-	 * @brief Proxy awaitable that wraps any co_await inside the task and checks for cancellation on resumption
-	 *
-	 * @see await_transform
-	 */
-	template <typename A>
-	struct proxy_awaiter {
-		/** @brief The promise_t object bound to this proxy */
-		const promise_base &promise;
-
-		/** @brief The inner awaitable being awaited */
-		A awaitable;
-
-		/** @brief Wrapper for the awaitable's await_ready */
-		[[nodiscard]] bool await_ready() noexcept(noexcept(awaitable.await_ready())) {
-			return awaitable.await_ready();
-		}
-
-		/** @brief Wrapper for the awaitable's await_suspend */
-		template <typename T>
-		[[nodiscard]] decltype(auto) await_suspend(T&& handle) noexcept(noexcept(awaitable.await_suspend(std::forward<T>(handle)))) {
-			return awaitable.await_suspend(std::forward<T>(handle));
-		}
-
-		/**
-		 * @brief Wrapper for the awaitable's await_resume, throws if the task is cancelled
-		 *
-		 * @throw shion::task_cancelled_exception If the task was cancelled
-		 */
-		decltype(auto) await_resume() {
-			if (promise.cancelled.load()) {
-				throw shion::task_cancelled_exception{};
-			}
-			return awaitable.await_resume();
-		}
-	};
-
-	/**
-	 * @brief Function called whenever co_await is used inside of the task
-	 *
-	 * @throw shion::task_cancelled_exception On resumption if the task was cancelled
-	 *
-	 * @return @ref proxy_awaiter Returns a proxy awaiter that will check for cancellation on resumption
-	 */
-	template <typename T>
-	[[nodiscard]] auto await_transform(T&& expr) const noexcept(noexcept(co_await_resolve(std::forward<T>(expr)))) {
-		using awaitable_t = decltype(co_await_resolve(std::forward<T>(expr)));
-		return proxy_awaiter<awaitable_t>{*this, co_await_resolve(std::forward<T>(expr))};
-	}
-
-	bool cancel() noexcept
-	{
-		return !cancelled.exchange(true, std::memory_order_relaxed);
-	}
-};
-
-/**
- * @brief Implementation of task::promise_t for non-void return type
- */
-template <typename R>
-struct promise_t : async_promise<R> {
-	friend struct final_awaiter<R>;
-
-	/**
-	 * @brief Function called by the standard library when the coroutine co_returns a value.
-	 *
-	 * Stores the value internally to hand to the caller when it resumes.
-	 *
-	 * @param expr The value given to co_return
-	 */
-	void return_value(R&& expr) noexcept(std::is_nothrow_move_constructible_v<R>) requires std::move_constructible<R> {
-		this->template set_value<false>(std::move(expr));
-	}
-
-	/**
-	 * @brief Function called by the standard library when the coroutine co_returns a value.
-	 *
-	 * Stores the value internally to hand to the caller when it resumes.
-	 *
-	 * @param expr The value given to co_return
-	 */
-	void return_value(const R &expr) noexcept(std::is_nothrow_copy_constructible_v<R>) requires std::copy_constructible<R> {
-		this->template set_value<false>(expr);
-	}
-
-	/**
-	 * @brief Function called by the standard library when the coroutine co_returns a value.
-	 *
-	 * Stores the value internally to hand to the caller when it resumes.
-	 *
-	 * @param expr The value given to co_return
-	 */
-	template <typename T>
-	requires (!std::is_same_v<R, std::remove_cvref_t<T>> && std::convertible_to<T, R>)
-	void return_value(T&& expr) noexcept (std::is_nothrow_convertible_v<T, R>) {
-		this->template emplace_value<false>(std::forward<T>(expr));
-	}
-
-	/**
-	 * @brief Function called by the standard library when the coroutine is created.
-	 *
-	 * @return shion::task The coroutine object
-	 */
-	[[nodiscard]] shion::task<R> get_return_object() noexcept {
-		return shion::task<R>{handle_t<R>::from_promise(*this)};
-	}
-
-	/**
-	 * @brief Function called by the standard library when the coroutine reaches its last suspension point
-	 *
-	 * @return final_awaiter Special object containing the chain resolution and clean-up logic.
-	 */
-	[[nodiscard]] final_awaiter<R> final_suspend() const noexcept {
-		return {};
-	}
-};
-
-/**
- * @brief Implementation of task::promise_t for void return type
- */
-template <>
-struct promise_t<void> : promise_base<void> {
-	friend struct final_awaiter<void>;
-
-	/**
-	 * @brief Function called by the standard library when the coroutine co_returns
-	 *
-	 * Does nothing but is required by the standard library.
-	 */
-	void return_void() noexcept {
-		set_value<false>();
-	}
-
-	/**
-	 * @brief Function called by the standard library when the coroutine is created.
-	 *
-	 * @return task The coroutine object
-	 */
-	[[nodiscard]] shion::task<void> get_return_object() noexcept {
-		return shion::task<void>{handle_t<void>::from_promise(*this)};
-	}
-
-	/**
-	 * @brief Function called by the standard library when the coroutine reaches its last suspension point
-	 *
-	 * @return final_awaiter Special object containing the chain resolution and clean-up logic.
-	 */
-	[[nodiscard]] final_awaiter<void> final_suspend() const noexcept {
-		return {};
-	}
-};
-
-template <typename R>
-std_coroutine::coroutine_handle<> final_awaiter<R>::await_suspend(handle_t<R> handle) noexcept {
-	using state_flags = coro::state_flags;
-	promise_t<R> &promise = handle.promise();
-	uint8 previous_state = promise.state.fetch_or(state_flags::sf_done);
-
-	if (previous_state & state_flags::sf_awaited) { // co_await-ed, resume parent
-		if (previous_state & state_flags::sf_broken) { // major bug, these should never be set together
-			// we don't have a cluster so just log it on cerr
-			std::cerr << "shion: task promise ended in both an awaited and dangling state. this is a bug and a memory leak, please report it to us!" << std::endl;
-		}
-		return promise.release_awaiter();
-	}
-	if (previous_state & state_flags::sf_broken) { // task object is gone, free the handle
-		handle.destroy();
-	}
-	return std_coroutine::noop_coroutine();
 }
 
-} // namespace detail::task
+namespace detail::coro
+{
 
 static_assert(is_placeholder_for<task<void>, task_dummy>);
 static_assert(is_placeholder_for<task<int>, task_dummy>);
 
-} // namespace shion
+}
 
-/**
- * @brief Specialization of std::coroutine_traits, helps the standard library figure out a promise_t type from a coroutine function.
- */
-template<typename T, typename... Args>
-struct std::coroutine_traits<shion::task<T>, Args...> {
-	using promise_type = shion::detail::task::promise_t<T>;
-};
+} // namespace shion

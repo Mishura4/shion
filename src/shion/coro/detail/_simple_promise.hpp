@@ -7,8 +7,6 @@
 
 #include <shion/common/defines.hpp>
 
-#include "shion/coro/job.hpp"
-
 #if !SHION_BUILDING_MODULES
 #include <type_traits>
 #include <bit>
@@ -20,7 +18,7 @@
 #include <shion/common/detail.hpp>
 #include <shion/meta/type_traits.hpp>
 #include <shion/utility/optional.hpp>
-#include <shion/coro/coro.hpp>
+#include <shion/coro/coro_common.hpp>
 #endif
 
 namespace SHION_NAMESPACE
@@ -58,7 +56,7 @@ public:
 	}
 
 	constexpr static bool await_ready() noexcept { return false; }
-	constexpr auto        await_suspend(detail::coro_handle<> self_coroutine) noexcept -> detail::coro_handle<>
+	constexpr auto        await_suspend(detail::coro::coro_handle<> self_coroutine) noexcept -> detail::coro::coro_handle<>
 	{
 		if (auto controller = std::exchange(_self, nullptr))
 		{
@@ -88,47 +86,14 @@ namespace detail::coro
 
 using namespace SHION_NAMESPACE::coro;
 
-/**
- * @brief State of a promise
- */
-enum state_flags {
-	/**
-	 * @brief Promise is empty
-	 */
-	sf_none = 0b0000000,
-
-	/**
-	 * @brief Promise has spawned an awaitable
-	 */
-	sf_has_awaitable = 0b00000001,
-
-	/**
-	 * @brief Promise is being awaited
-	 */
-	sf_awaited = 0b00000010,
-
-	/**
-	 * @brief Promise has a result
-	 */
-	sf_ready = 0b00000100,
-
-	/**
-	 * @brief Promise has completed, no more results are expected
-	 */
-	sf_done = 0b00001000,
-
-	/**
-	 * @brief Promise was broken - future or promise is gone
-	 */
-	sf_broken = 0b0010000
-};
-
 template <typename Controller, typename Value, typename Carry>
 struct promise_state_base : public Controller, public basic_result<shion::storage<Value>, shion::storage<Carry>>
 {
 	using result_type = basic_result<shion::storage<Value>, shion::storage<Carry>>;
 	using value_storage = shion::storage<Value>;
 	using carry_storage = shion::storage<Carry>;
+
+	using result_type::empty;
 	
 	template <bool Resume = true>
 	constexpr auto emplace_exception(std::exception_ptr ex)
@@ -317,7 +282,7 @@ public:
 		return std::exchange(awaiter, suspended_coroutine);
 	}
 
-	constexpr auto release_awaiter(coro_handle<> exchange = std::noop_coroutine()) noexcept -> detail::std_coroutine::coroutine_handle<>
+	constexpr auto release_awaiter(coro_handle<> exchange = std::noop_coroutine()) noexcept -> coro::std_coroutine::coroutine_handle<>
 	{
 		return std::exchange(awaiter, exchange);
 	}
@@ -379,141 +344,6 @@ public:
 	}
 };
 
-class atomic_continuation_controller : protected simple_continuation_controller
-{
-protected:
-	using flags = detail::coro::state_flags;
-
-	/**
-	 * @brief State of the awaitable tied to this promise.
-	 */
-	std::atomic<uint8> state = flags::sf_none;
-
-public:
-	using simple_continuation_controller::has_awaiter;
-
-	auto await(detail::std_coroutine::coroutine_handle<> handle)
-	{
-		auto previous_flags = state.fetch_or(flags::sf_awaited);
-		if (previous_flags & flags::sf_awaited) {
-			throw logic_exception("awaitable is already being awaited");
-		}
-		// TODO: RACE CONDITION ON AWAITER?
-		if (previous_flags & flags::sf_ready) [[unlikely]] {
-			return handle;
-		}
-		return simple_continuation_controller::await(handle);
-	}
-
-	/**
-	 * @brief Notify a currently awaiting coroutine that the result is ready.
-	 */
-	void notify_awaiter()
-	{
-		if (state.load(std::memory_order_acquire) & flags::sf_awaited)
-		{
-			SHION_ASSUME(this->has_awaiter());
-			simple_continuation_controller::notify_awaiter();
-		}
-	}
-
-	void mark_ready(bool notify)
-	{
-		[[maybe_unused]] auto previous_value = this->state.fetch_or(flags::sf_ready, std::memory_order_seq_cst);
-		if (notify && (previous_value & flags::sf_awaited))
-		{
-			this->notify_awaiter();
-		}
-	}
-
-	void mark_awaited()
-	{
-		[[maybe_unused]] auto previous_value = this->state.fetch_or(flags::sf_ready, std::memory_order_seq_cst);
-		auto previous_flags = state.fetch_or(flags::sf_has_awaitable, std::memory_order_acq_rel);
-		if (previous_flags & flags::sf_has_awaitable) [[unlikely]] {
-			throw logic_exception{"an awaitable was already created from this promise"};
-		}
-	}
-
-	bool ready() const noexcept
-	{
-		auto value = state.load(std::memory_order_relaxed);
-		return value & flags::sf_ready;
-	}
-
-	bool abandon() noexcept
-	{
-		auto previous = state.fetch_or(flags::sf_broken, std::memory_order_relaxed);
-		return (previous & (sf_done | sf_broken)) != 0;
-	}
-
-	bool done(std::memory_order order = std::memory_order_relaxed) const noexcept
-	{
-		return state.load(order) & flags::sf_done;
-	}
-
-	template <bool Resume>
-	class set_value : public move_only_skeleton
-	{
-	public:
-		constexpr set_value(atomic_continuation_controller* handler) noexcept :
-			_self(handler)
-		{
-		}
-		
-		constexpr set_value(set_value&&) = default;
-		constexpr set_value(set_value const&) = delete;
-		
-		constexpr auto operator=(set_value&&) -> set_value& = default;
-		constexpr auto operator=(set_value const&) -> set_value& = delete;
-
-		constexpr ~set_value()
-		{
-			finalize(); // terminates if resume throws, intended
-		}
-
-		constexpr void finalize() noexcept(!Resume)
-		{
-			if (!_self)
-				return;
-
-			auto controller = std::exchange(_self, nullptr);
-			auto prev = controller->state.fetch_or(flags::sf_ready, std::memory_order_acq_rel);
-			SHION_ASSERT(!(prev & flags::sf_ready));
-			
-			if constexpr (Resume)
-			{
-				if ((prev & flags::sf_awaited) == flags::sf_awaited) // we have an awaiter
-				{
-					if (auto handle = controller->release_awaiter())
-					{
-						handle.resume();
-					}
-					else
-					{
-						SHION_ASSERT(handle, "we have awaited in flags but no awaiter, something went very wrong");
-					}
-				}
-			}
-		}
-
-	private:
-		observer_ptr<atomic_continuation_controller> _self;
-	};
-
-	template <bool Resume = true>
-	constexpr auto acquire_set_carry(auto&&...) noexcept -> set_value<Resume>
-	{
-		return { this };
-	}
-
-	template <bool Resume = true>
-	constexpr auto acquire_set_value(auto&&...) -> set_value<Resume>
-	{
-		return { this };
-	}
-};
-
 template <typename T>
 class promise_state_holder
 {
@@ -563,7 +393,7 @@ protected:
 		return std::move(_handle);
 	}
 	
-	T _handle;
+	T _handle{};
 };
 
 template <typename T>
@@ -613,7 +443,7 @@ protected:
 		return std::move(_handle);
 	}
 	
-	T _handle;
+	T _handle{};
 };
 
 template <typename T>
@@ -635,7 +465,7 @@ protected:
 		return static_cast<T>(*_handle);
 	}
 	
-	pointer_handle _handle;
+	pointer_handle _handle{};
 };
 
 template <typename T>
@@ -655,7 +485,7 @@ protected:
 		return static_cast<T>(_handle);
 	}
 	
-	T _handle;
+	T _handle{};
 };
 
 template <typename T>
@@ -690,7 +520,7 @@ protected:
 	}
 	
 	
-	T* _handle;
+	T* _handle{};
 };
 
 template <typename T>
@@ -1004,20 +834,48 @@ public:
 	}
 };
 
+}
+
+namespace detail::coro
+{
+
+template <typename T>
+struct accessor_propagate_helper
+{
+	using type = T;
+};
+
+template <typename T>
+requires requires { typename T::propagate_type; }
+struct accessor_propagate_helper<T>
+{
+	using type = T::propagate_type;
+};
+
+template <typename T>
+using propagate_accessor = accessor_propagate_helper<T>::type;
+
+}
+
+namespace coro
+{
+
 template <typename Controller, typename Value, typename Carry, template <typename> typename StateHolder>
 struct basic_promise : protected StateHolder<promise_state<Controller, Value, Carry>>
 {
+public:
+	using promise_state_type = promise_state<Controller, Value, Carry>;
+
 protected:
 	using accessor = StateHolder<promise_state<Controller, Value, Carry>>;
-	using propagate_accessor = typename accessor::propagate_type;
+	using propagate_accessor = detail::coro::propagate_accessor<accessor>;
 	using default_awaitable = basic_awaitable<Value, propagate_accessor>;
-	using value_storage = typename accessor::promise_state_type::value_storage;
-	using carry_storage = typename accessor::promise_state_type::carry_storage;
+	using value_storage = typename promise_state_type::value_storage;
+	using carry_storage = typename promise_state_type::carry_storage;
 	
 	friend accessor;
 
 public:
-	using typename accessor::promise_state_type;
 	using value_type = Value;
 	using awaitable = default_awaitable;
 	using accessor::accessor;
@@ -1065,6 +923,11 @@ public:
 template <typename State>
 using coro_promise_state_owner = promise_state_owner<std::in_place_type_t<State>>;
 
+}
+
+namespace detail::coro
+{
+
 template <typename Controller, typename Ref, typename Value, typename YieldRef, typename YieldValue>
 class basic_coro_promise_base : public basic_promise<
 	Controller,
@@ -1080,6 +943,15 @@ private:
 		std::conditional_t<std::is_void_v<YieldValue>, YieldRef, YieldValue>,
 		coro_promise_state_owner
 	>;
+
+	struct lazy_start : std::suspend_always
+	{
+		template <typename U>
+		static void await_suspend(std::coroutine_handle<U> self) noexcept
+		{
+			self.promise().get_promise_state().release_awaiter(self);
+		}
+	};
 	
 public:
 	using base::base;
@@ -1092,7 +964,7 @@ public:
 		this->emplace_exception(std::current_exception());
 	}
 
-	static constexpr auto initial_suspend() noexcept -> std::suspend_always { return {}; }
+	static constexpr auto initial_suspend() noexcept -> lazy_start { return {}; }
 
 	constexpr auto final_suspend() noexcept -> suspend_and_continue<Controller>
 	{
@@ -1196,6 +1068,11 @@ class basic_coro_promise_yield<Controller, Ref, Value, void, void> :
 public:
 	using base::base;
 };
+
+}
+
+namespace coro
+{
 
 template <typename Controller, typename Ref, typename Value, typename YieldRef, typename YieldValue>
 class basic_coro_promise : public detail::coro::basic_coro_promise_yield<

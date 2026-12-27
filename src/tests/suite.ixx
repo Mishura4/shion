@@ -37,11 +37,9 @@ public:
 	};
 
 	test() = default;
-
-	template <typename Fun>
-	test(std::string n, Fun&& function) :
-		name{std::move(n)}, fun{std::forward<Fun>(function)}
-	{}
+	
+	test(std::string n, std::function<bool(test&)> fun);
+	test(std::string n, std::function<async<bool>(test&)> fun);
 
 	test(const test &) = delete;
 	test(test&&) = default;
@@ -53,7 +51,7 @@ public:
 	void fail(std::string reason = {}, const std::source_location &where = std::source_location::current());
 	void success();
 	void skip(std::string reason = {}, const std::source_location &where = std::source_location::current());
-	void run();
+	auto run() -> async<>;
 
 	status get_status() const noexcept;
 	auto get_duration() const noexcept -> std::chrono::duration<double, std::milli>;
@@ -63,7 +61,7 @@ private:
 	app_time start_time;
 	app_time end_time;
 	std::string name = {};
-	std::function<void(test&)> fun = {};
+	std::function<async<bool>(test&)> fun = {};
 	status state = status::not_executed;
 };
 

@@ -219,7 +219,7 @@ public:
 	}
 
 private:
-	constexpr basic_enumerable(detail::coro_handle<typename iterator_type::promise_type> promise) noexcept :
+	constexpr basic_enumerable(detail::coro::coro_handle<typename iterator_type::promise_type> promise) noexcept :
 		_coroutine(promise)
 	{
 	}
@@ -230,7 +230,7 @@ private:
 template <typename Controller, typename Ref, typename Value>
 constexpr auto basic_enumerable_promise<Controller, Ref, Value>::get_return_object() noexcept -> basic_enumerable<Controller, Ref, Value>
 {
-	using handle_t = detail::coro_handle<basic_enumerator_promise<Controller, Ref, Value>>;
+	using handle_t = detail::coro::coro_handle<basic_enumerator_promise<Controller, Ref, Value>>;
 	return basic_enumerable<Controller, Ref, Value>{ handle_t::from_promise(*this) };
 }
 

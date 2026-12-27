@@ -16,6 +16,8 @@ module;
 #include <source_location>
 #include <sstream>
 #include <chrono>
+#include <functional>
+#include <coroutine>
 #endif
 
 #include "tests.hpp"
@@ -47,6 +49,17 @@ std::vector<test_suite> init() {
 	containers.make_test("concurrent flush simple", &concurrent_flush_simple);
 	containers.make_test("concurrent flush order", &concurrent_flush_order);
 	containers.make_test("concurrent flush state machine", &concurrent_flush_state_machine);
+	
+	auto& async = ret.emplace_back("Async");
+	SHION_MAKE_TEST(async, async_void);
+	SHION_MAKE_TEST(async, async_value);
+	SHION_MAKE_TEST(async, async_reference);
+	SHION_MAKE_TEST(async, async_move);
+	SHION_MAKE_TEST(async, async_callback_move);
+	SHION_MAKE_TEST(async, async_destruction);
+	SHION_MAKE_TEST(async, async_dangling);
+	SHION_MAKE_TEST(async, async_thread);
+	SHION_MAKE_TEST(async, async_await);
 
 	auto& coro = ret.emplace_back("Coro");
 	coro.make_test("enumerator finite", &enumerator_finite);
@@ -65,14 +78,11 @@ std::vector<test_suite> init() {
 	coro.make_test("event_hook_order", &event_hook_order);
 	coro.make_test("event_hook_stress_push", &event_hook_stress_push);
 	
-	auto& async = ret.emplace_back("Async");
-	SHION_MAKE_TEST(async, async_void);
-	SHION_MAKE_TEST(async, async_value);
-	SHION_MAKE_TEST(async, async_reference);
-	SHION_MAKE_TEST(async, async_await);
-	SHION_MAKE_TEST(async, async_move);
-	SHION_MAKE_TEST(async, async_destruction);
-	SHION_MAKE_TEST(async, async_dangling);
+	coro.make_test("task completed", &task_completed);
+	coro.make_test("task single await", &task_await);
+	coro.make_test("task is eager", &task_is_eager);
+	coro.make_test("task reawait", &task_reawait);
+	coro.make_test("task await queue", &task_awaitqueue);
 
 	auto& io = ret.emplace_back("I/O");
 	io.make_test("serializer_helper with fundamental types", &serializer_helper_fundamental);
@@ -81,6 +91,19 @@ std::vector<test_suite> init() {
 	io.make_test("serializer_helper with list ranges", &serializer_helper_list_ranges);
 
 	return ret;
+}
+
+test::test(std::string n, std::function<async<bool>(test&)> f) :
+	name(std::move(n)), fun(std::move(f))
+{
+}
+
+test::test(std::string n, std::function<bool(test&)> fun) :
+	test(std::move(n), [fun = std::move(fun)](test& t) -> async<bool> {
+		co_return fun(t);
+	})
+{
+	
 }
 
 void test::fail(std::string reason, const std::source_location &where) {
@@ -121,15 +144,15 @@ auto test::get_duration() const noexcept -> std::chrono::duration<double, std::m
 	return std::chrono::duration_cast<std::chrono::duration<double, std::milli>>(end_time - start_time);
 }
 
-void test::run() {
+auto test::run() -> async<> {
 	if (state == status::skipped)
-		return;
+		co_return;
 	g_logger->info("{} {}", starting_str, name);
 	state = status::started;
 	start_time = app_clock::now();
 	try {
-		fun(*this);
-		success();
+		if (co_await fun(*this))
+			success();
 	} catch (const test_failure_exception &e) {
 		end_time = app_clock::now();
 		g_logger->info("{} {}: {}", failure_str, name, e.format());
@@ -140,6 +163,7 @@ void test::run() {
 		end_time = app_clock::now();
 		g_logger->info("{} {}: exception (unknown)", failure_str, name);
 	}
+	co_return;
 }
 
 auto test::get_name() const noexcept -> const std::string& {

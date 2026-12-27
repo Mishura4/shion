@@ -23,14 +23,15 @@ using namespace shion::coro;
 
 }
 
-namespace SHION_NAMESPACE {
+namespace SHION_NAMESPACE
+{
 
 /**
  * @brief Implementation details for internal use only.
  *
  * @attention This is only meant to be used by the library internally. Support will not be given regarding the facilities in this namespace.
  */
-namespace detail
+namespace detail::coro
 {
 #ifdef _DOXYGEN_
 /**
@@ -137,49 +138,53 @@ decltype(auto) co_await_resolve(auto&& expr) {}
 template <typename T>
 using awaitable_result = decltype(co_await_resolve(std::declval<T>()).await_resume());
 
-} // namespace detail
+} // namespace detail::coro
 
 template <typename T>
-void destroy(detail::coro_handle<T>& handle)
+void destroy(detail::coro::coro_handle<T>& handle)
 {
 	if (!handle)
 		return;
 	
+	debug_print("destroying {:p}", handle.address());
 	std::exchange(handle, nullptr).destroy();
 }
 
 template <typename T>
-void destroy(detail::coro_handle<T>&& handle)
+void destroy(detail::coro::coro_handle<T>&& handle)
 {
 	if (!handle)
 		return;
-
+	
+	debug_print("destroying {:p}", handle.address());
 	std::exchange(handle, nullptr).destroy();
 }
+
+namespace coro
+{
 
 SHION_EXPORT template <typename Reference = void, typename Value = void>
 class async;
 
-SHION_EXPORT template <typename Reference = void, typename Value = void>
+SHION_EXPORT template <typename Reference = void, typename Value = void, typename Allocator = void>
 class task;
 
 SHION_EXPORT template <typename Reference = void, typename Value = void>
 class coroutine;
 
-SHION_EXPORT struct job;
+SHION_EXPORT
+struct job;
+
+SHION_EXPORT template <typename Value, template <typename> typename StateHolder = std::shared_ptr>
+class async_promise;
+
+SHION_EXPORT template <typename Value, typename Allocator = void, template <typename> typename StateHolder = std::shared_ptr>
+class shared_promise;
 
 SHION_EXPORT template <typename T>
-concept awaitable_type = requires (T t) { detail::co_await_resolve(static_cast<T&&>(t)); };
+concept awaitable = requires (T t) { detail::coro::co_await_resolve(static_cast<T&&>(t)); };
 
-namespace detail::coro
-{
-
-template <typename StateHolder>
-class awaitable_impl;
-
-}
-
-namespace coro::legacy
+namespace legacy
 {
 
 SHION_EXPORT template <typename Reference, typename Value = void>
@@ -189,9 +194,6 @@ SHION_EXPORT template <typename Reference, typename Value = void>
 class async_single_promise;
 
 }
-
-namespace coro
-{
 
 /**
  * @brief Generic awaitable class, represents a future value that can be co_await-ed on.
@@ -234,9 +236,6 @@ SHION_EXPORT using coro::basic_coroutine;
 template <typename Reference, typename Value = void>
 class async_awaitable;
 
-template <typename Reference, typename Value = void>
-using awaitable = async_awaitable<Reference, Value>;
-
 #ifdef SHION_CORO_TEST
 /**
  * @brief Allocation count of a certain type, for testing purposes.
@@ -248,5 +247,14 @@ inline int coro_alloc_count = 0;
 #endif
 
 SHION_EXPORT using namespace coro::legacy;
+
+SHION_EXPORT using coro::async_promise;
+SHION_EXPORT using coro::shared_promise;
+
+SHION_EXPORT template <typename Value> using promise = async_promise<Value>;
+
+SHION_EXPORT using coro::async;
+SHION_EXPORT using coro::coroutine;
+SHION_EXPORT using coro::task;
 
 } // namespace shion

@@ -16,19 +16,6 @@
 SHION_EXPORT namespace SHION_NAMESPACE
 {
 
-[[noreturn]] inline void unreachable()
-{
-#ifdef _MSC_VER
-	__assume(false);
-#elifdef __clang__
-	__builtin_unreachable();
-#elifdef __GNUC__
-	__builtin_unreachable();
-#else
-	std::abort();
-#endif
-}
-
 using assert_handler = void(*)(std::string_view, std::source_location);
 
 [[noreturn]] SHION_API void default_assert_handler(
@@ -57,6 +44,22 @@ public:
 
 	std::source_location where;
 };
+
+[[noreturn]] inline void unreachable()
+{
+#ifdef _DEBUG
+	SHION_ASSERT(false, "Unreachable code path reached!");
+#endif
+#ifdef _MSC_VER
+	__assume(false);
+#elifdef __clang__
+	__builtin_unreachable();
+#elifdef __GNUC__
+	__builtin_unreachable();
+#else
+	std::abort();
+#endif
+}
 
 }
 

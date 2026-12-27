@@ -13,7 +13,11 @@
 
 namespace SHION_NAMESPACE {
 
-SHION_EXPORT struct job_dummy {
+namespace coro
+{
+
+SHION_EXPORT struct job_dummy
+{
 };
 
 /**
@@ -28,9 +32,11 @@ SHION_EXPORT struct job_dummy {
  * If you must pass a reference, pass it as a pointer or with std::ref, but you must fully understand the reason behind this warning, and what to avoid.
  * If you prefer a safer type, use `coroutine` for synchronous execution, or `task` for parallel tasks, and co_await them.
  */
-SHION_EXPORT struct job {};
+struct job {};
 
-namespace detail {
+}
+
+namespace detail::coro {
 
 namespace job {
 
@@ -43,17 +49,6 @@ namespace job {
  */
 template <typename... Args>
 struct promise {
-
-#ifdef SHION_CORO_TEST
-	promise() {
-		++coro_alloc_count<job_promise_base>;
-	}
-
-	~promise() {
-		--coro_alloc_count<job_promise_base>;
-	}
-#endif
-
 	/**
 	 * @brief Function called when the job is done.
 	 *
@@ -77,7 +72,7 @@ struct promise {
 	 *
 	 * @return job
 	 */
-	shion::job get_return_object() const noexcept {
+	shion::coro::job get_return_object() const noexcept {
 		return {};
 	}
 
@@ -102,7 +97,7 @@ namespace promise {
 
 template <typename T>
 void spawn_sync_wait_job(auto* awaitable, std::condition_variable &cv, auto&& result) {
-	[](auto* awaitable_, std::condition_variable &cv_, auto&& result_) -> ::shion::job {
+	[](auto* awaitable_, std::condition_variable &cv_, auto&& result_) -> shion::coro::job {
 		try {
 			if constexpr (std::is_void_v<T>) {
 				co_await *awaitable_;
@@ -119,9 +114,9 @@ void spawn_sync_wait_job(auto* awaitable, std::condition_variable &cv, auto&& re
 
 }
 
-} // namespace detail
+static_assert(is_placeholder_for<shion::coro::job, job_dummy>);
 
-static_assert(is_placeholder_for<job, job_dummy>);
+} // namespace detail
 
 } // namespace shion
 
@@ -129,12 +124,12 @@ static_assert(is_placeholder_for<job, job_dummy>);
  * @brief Specialization of std::coroutine_traits, helps the standard library figure out a promise type from a coroutine function.
  */
 template<typename... Args>
-struct std::coroutine_traits<shion::job, Args...> {
+struct std::coroutine_traits<shion::coro::job, Args...> {
 	/**
 	 * @brief Promise type for this coroutine signature.
 	 *
 	 * When the coroutine is created from a lambda, that lambda is passed as a first parameter.
 	 * Not ideal but we'll allow any callable that takes the rest of the arguments passed
 	 */
-	using promise_type = shion::detail::job::promise<Args...>;
+	using promise_type = shion::detail::coro::job::promise<Args...>;
 };

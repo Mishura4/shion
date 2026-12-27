@@ -1,39 +1,48 @@
 #pragma once
 
-#include "coro/coro.hpp"
+#include "coro/coro_common.hpp"
 #include "coro/detail/_simple_promise.hpp"
+#include "coro/detail/_async_promise.hpp"
+#include "coro/detail/_shared_promise.hpp"
+#include "coro/promise.hpp"
 #include "coro/awaitable.hpp"
 #include "coro/enumerator.hpp"
 #include "coro/concurrent_flush.hpp"
-#include "coro/detail/_async_promise.hpp"
 #include "coro/async.hpp"
 #include "coro/job.hpp"
 
 namespace shion::coro
 {
 
-template <typename Ref, typename Value>
-class co_awaitable : public basic_coroutine<Ref, basic_coro_promise<detail::coro::simple_continuation_controller, Ref, Value>>
+
+SHION_EXPORT template <typename Reference = void, typename Value = void>
+class task;
+
+template <typename Reference = void, typename Value = void>
+struct task_promise : public async_coro_promise<Reference, Value>
 {
-private:
-	using base = basic_coroutine<Ref, basic_coro_promise<detail::coro::simple_continuation_controller, Ref, Value>>;
-	
+	using awaitable = task<Reference, Value>;
+
+	static auto initial_suspend() -> std::suspend_never { return {}; }
+};
+
+
+template <typename Reference, typename Value>
+class task : public basic_coroutine<Reference, task_promise<Reference, Value>>
+{
+	using base = basic_coroutine<Reference, task_promise<Reference, Value>>;
+
 public:
 	using base::base;
 	using base::operator=;
 };
 
-template <typename Value, template <typename> typename StateHolder = std::shared_ptr>
-class async_promise : private basic_promise<detail::coro::shared_continuation_controller<>, Value, void, StateHolder>
-{
-};
-
-static_assert(std::same_as<co_awaitable<int>::reference, int&>);
 
 }
+
 /*
-#include "coro/coroutine.hpp"
 #include "coro/task.hpp"
+#include "coro/coroutine.hpp"
 #include "coro/when_any.hpp"
 #include "coro/state_machine.hpp"
 #include "coro/event_hook.hpp"

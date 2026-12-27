@@ -29,7 +29,7 @@ namespace SHION_NAMESPACE
 namespace
 {
 
-#ifdef _WIN32
+#if SHION_MSVC
 auto towstring(std::string_view in) -> std::wstring
 {
 	std::wstring str;
@@ -70,7 +70,7 @@ auto tostring(std::string_view in) -> std::string
 )
 {
 	auto report = [&](auto path) {
-#if defined(_WIN32) and not defined(NDEBUG)
+#if SHION_MSVC and not defined(NDEBUG)
 		if constexpr (std::convertible_to<decltype(path), const wchar_t*>)
 		{
 			_wassert(towstring(msg).c_str(), path, where.line());
@@ -98,7 +98,7 @@ auto tostring(std::string_view in) -> std::string
 			relative /= *failIt;
 			++failIt;
 		}
-		report(relative.native().c_str());
+		report(relative.generic_string());
 	}
 #endif
 	report(where.file_name());

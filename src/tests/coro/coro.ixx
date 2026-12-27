@@ -21,4 +21,10 @@ bool event_hook_simple(test& t) { t.skip(); return true; }
 bool event_hook_order(test& t) { t.skip(); return true; }
 bool event_hook_stress_push(test& t) { t.skip(); return true; }
 
+auto task_completed(test &t) -> async<bool>;
+auto task_await(test &t) -> async<bool>;
+auto task_is_eager(test &t) -> async<bool>;
+auto task_reawait(test &t) -> async<bool>;
+auto task_awaitqueue(test &t) -> async<bool>;
+
 }

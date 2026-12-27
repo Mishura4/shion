@@ -165,7 +165,7 @@ class when_any {
 		/**
 		 * @brief Coroutine handle to resume after finishing an awaitable
 		 */
-		detail::std_coroutine::coroutine_handle<> handle{};
+		detail::coro::std_coroutine::coroutine_handle<> handle{};
 
 		/**
 		 * @brief Index of the awaitable that finished. Initialized to the maximum value of std::size_t.
@@ -396,7 +396,7 @@ public:
 		 *
 		 * @return bool Returns false if we want to resume immediately.
 		 */
-		bool await_suspend(detail::std_coroutine::coroutine_handle<> caller) noexcept {
+		bool await_suspend(detail::coro::std_coroutine::coroutine_handle<> caller) noexcept {
 			auto sent = detail::when_any::await_state::started;
 			self->my_state->handle = caller;
 			return self->my_state->owner_state.compare_exchange_strong(sent, detail::when_any::await_state::waiting); // true (suspend) if `started` was replaced with `waiting` -- false (resume) if the value was not `started` (`done` is the only other option)

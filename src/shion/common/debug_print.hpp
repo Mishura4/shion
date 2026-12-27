@@ -72,19 +72,7 @@ using src_format_string = basic_src_format_string<char, Args...>;
 namespace detail
 {
 
-template <typename CharT, typename... Args>
-void src_print_impl(std::ostream& stream, basic_src_format_string<CharT, std::type_identity_t<Args>...> const& fmt, Args&&... args)
-{
-#if defined(__cpp_lib_syncbuf) && __cpp_lib_syncbuf >= 201803LL
-	std::osyncstream lock(stream);
-	auto& s = lock;
-#else
-	auto& s = stream;
-#endif
-	std::print(s, "[{}:{}] ", fmt.get_loc().file_name(), fmt.get_loc().line());
-	std::print(s, fmt.get_fmt(), std::forward<Args>(args)...);
-	s << std::endl;
-}
+void src_print_impl(std::ostream& stream, std::source_location loc, std::string_view fmt, std::format_args args);
 
 }
 
@@ -98,13 +86,13 @@ auto src_format(src_format_string<std::type_identity_t<Args>...> const& fmt, Arg
 SHION_EXPORT template <typename... Args>
 void src_print(std::ostream& stream, src_format_string<std::type_identity_t<Args>...> const& fmt, Args&&... args)
 {
-	detail::src_print_impl(stream, fmt, std::forward<Args>(args)...);
+	detail::src_print_impl(stream, fmt.get_loc(), fmt.get_fmt().get(), std::make_format_args(args...));
 }
 
 SHION_EXPORT template <typename... Args>
 void src_print(src_format_string<std::type_identity_t<Args>...> const& fmt, Args&&... args)
 {
-	return detail::src_print_impl(std::cout, fmt, std::forward<Args>(args)...);
+	return detail::src_print_impl(std::cout, fmt.get_loc(), fmt.get_fmt().get(), std::make_format_args(args...));
 }
 
 SHION_EXPORT template <typename... Args>
@@ -114,8 +102,8 @@ void debug_print(
 	[[maybe_unused]] Args&&... args
 )
 {
-#ifdef SHION_DEBUG
-	return src_print(stream, fmt, std::forward<Args>(args)...);
+#if SHION_DEBUG
+	return detail::src_print_impl(stream, fmt.get_loc(), fmt.get_fmt().get(), std::make_format_args(args...));
 #endif
 }
 
@@ -125,8 +113,8 @@ void debug_print(
 	[[maybe_unused]] Args&&... args
 )
 {
-#ifdef SHION_DEBUG
-	return detail::src_print_impl(cdbg, fmt, std::forward<Args>(args)...);
+#if SHION_DEBUG
+	return detail::src_print_impl(cdbg, fmt.get_loc(), fmt.get_fmt().get(), std::make_format_args(args...));
 #endif
 }
 

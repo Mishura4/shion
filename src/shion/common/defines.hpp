@@ -92,13 +92,13 @@
 #	endif
 #endif
 
-#if defined(__clang__)
+#ifdef __clang__
 #	define SHION_STD_ATTR clang
 
 #	define SHION_LIFETIMEBOUND [[ SHION_STD_ATTR ::lifetimebound ]]
 #	define SHION_COROLIFETIMEBOUND [[ SHION_STD_ATTR ::coro_lifetimebound ]]
 #	define SHION_CORORETURN [[ SHION_STD_ATTR ::coro_wrapper ]]
-#elif defined(_MSC_VER)
+#elifdef _MSC_VER
 #	define SHION_STD_ATTR msvc
 
 #	define SHION_LIFETIMEBOUND [[ SHION_STD_ATTR ::lifetimebound ]]
@@ -106,6 +106,27 @@
 #	define SHION_STD_ATTR gnu
 #else
 #	define SHION_STR_ATTR
+#endif
+
+#ifdef _MSC_VER
+#	define SHION_MSVC 1
+#elifdef __gnu__
+#	define SHION_GNU 1
+#	if _WIN32
+#		define SHION_MINGW 1
+#	endif
+#endif
+
+#ifndef SHION_MSVC
+#	define SHION_MSVC 0
+#endif
+
+#ifndef SHION_GNU
+#	define SHION_GNU 0
+#endif
+
+#ifndef SHION_GNU
+#	define SHION_MINGW 0
 #endif
 
 #ifndef SHION_COROLIFETIMEBOUND

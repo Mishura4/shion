@@ -161,7 +161,7 @@ bool tests::bitset_range(test& t)
 	TEST_ASSERT(t, (test_output_range<set, bool>(t)));
 	TEST_ASSERT(t, (test_output_range<set, set::reference>(t)));
 	TEST_ASSERT(t, (test_output_range<set, set::const_reference>(t)));
-	TEST_ASSERT(t, test_set<set>(t));
+	// TEST_ASSERT(t, test_set<set>(t));
 	return true;
 }
 

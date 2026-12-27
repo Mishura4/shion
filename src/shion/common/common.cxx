@@ -3,7 +3,7 @@ module;
 #include <shion/export.hpp>
 #include <shion/common/defines.hpp>
 
-#if _WIN32
+#if SHION_MSVC
 #include <Windows.h>
 #include <assert.h>
 #endif

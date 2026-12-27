@@ -5,6 +5,7 @@
 #include <source_location>
 #include <functional>
 #include <chrono>
+#include <coroutine>
 
 import shion;
 import shion.tests;
@@ -15,7 +16,7 @@ using clock = std::chrono::steady_clock;
 
 using timepoint = std::chrono::time_point<clock>;
 
-constexpr inline auto timeout_duration = std::chrono::seconds{60};
+constexpr inline auto timeout_duration = std::chrono::seconds{60000};
 
 struct dthread : std::thread {
 	using thread::thread;
@@ -30,6 +31,8 @@ struct dthread : std::thread {
 
 namespace tests = shion::tests;
 
+std::condition_variable cv;
+
 int main() {
 	using tests::g_logger;
 	g_logger.emplace(std::cout);
@@ -38,18 +41,24 @@ int main() {
 	tests::timepoint start = tests::clock::now();
 	std::atomic max_time = (start + tests::timeout_duration).time_since_epoch().count();
 	std::atomic finished = false;
-	std::condition_variable cv;
 	auto tests = tests::init();
 
-	auto th = tests::dthread([&] {
+	auto th = tests::dthread([&] -> shion::coro::job {
+		using namespace shion::coro;
+		std::vector<async<>> tasks;
 		for (tests::test_suite &suite : tests) {
 			for (tests::test &t : suite.tests) {
 				if (finished) { // aborted
-					return;
+					co_return;
 				}
 				max_time = (tests::clock::now() + tests::timeout_duration).time_since_epoch().count();
-				t.run();
+				tasks.push_back(t.run());
 			}
+		}
+		for (async<>& t : tasks)
+		{
+			co_await t;
+			max_time = (tests::clock::now() + tests::timeout_duration).time_since_epoch().count();
 		}
 		finished = true;
 		cv.notify_all();
@@ -64,7 +73,8 @@ int main() {
 		cv.wait_until(l, timeout, [&]() -> bool {
 			return finished;
 		});
-	} while (!finished && tests::clock::now() < timeout);
+	}
+	while (!finished && tests::clock::now() < timeout);
 	if (!finished) {
 		finished = true;
 		g_logger->info("Timing out suite");

@@ -78,57 +78,50 @@ bool tests::async_move(test& t)
 	return true;
 }
 
+bool tests::async_callback_move(test& t)
+{
+	auto async = shion::async<int>{[](std::invocable<int> auto callback) -> void {
+		auto cb = std::move(callback);
+		cb(42);
+	}};
+	auto async2 = std::move(async);
+	TEST_ASSERT(t, !async.valid());
+	TEST_ASSERT(t, async2.await_ready());
+	TEST_ASSERT(t, async2.get() == 42);
+	return true;
+}
+
 bool tests::async_thread(test& t)
 {
 	std::jthread thread;
 	auto async = shion::async<int>{[&thread](std::invocable<int> auto callback) -> void {
 		thread = std::jthread([cb = std::move(callback)]() mutable {
-			std::this_thread::sleep_for(2s);
+			std::this_thread::sleep_for(100ms);
 			cb(67);
 		});
 	}};
 	TEST_ASSERT(t, !async.await_ready());
-	std::this_thread::sleep_for(3s);
+	std::this_thread::sleep_for(400ms);
 	TEST_ASSERT(t, async.await_ready());
 	TEST_ASSERT(t, async.get() == 67);
 	return true;
 }
 
-bool tests::async_await(test& t)
+auto tests::async_await(test& t) -> async<bool>
 {
-	std::promise<bool> promise;
-	std::future<bool> future = promise.get_future();
-	std::jthread thread;
-	cdbg << "hey" << std::endl;
-	debug_print("hello");
-	auto coro_fun = [](test& test_, std::promise<bool> p, std::jthread& th) -> coro::co_awaitable<int> {
-		auto         async = shion::async<int>{[&th](std::invocable<int> auto callback) -> void {
-			debug_print("async exec");
-			th = std::jthread([cb = std::move(callback)]() mutable {
-				debug_print("async thread start");
-				std::this_thread::sleep_for(2s);
-				debug_print("async filling");
-				cb(67);
-				debug_print("async filled");
-			});
-		}};
-		debug_print("async in coro");
-		TEST_CO_ASSERT(test_, !async.await_ready());
-		co_await async;
-		debug_print("async awaited");
-		TEST_CO_ASSERT(test_, async.await_ready());
-		TEST_CO_ASSERT(test_, async.get() == 67);
-		p.set_value(true);
-		std::this_thread::sleep_for(2s);
-		debug_print("co_awaitable out");
-		co_return true;
-	};
-	auto coro = coro_fun(t, std::move(promise), thread);
-	auto result = future.wait_for(4s);
-	TEST_ASSERT(t, result == std::future_status::ready);
-	TEST_ASSERT(t, future.get());
-	debug_print("returning");
-	return true;
+	std::thread        thread;
+	auto               async = shion::async<int>{[&thread](std::invocable<int> auto callback) -> void {
+		thread = std::thread([cb = std::move(callback)]() mutable {
+			std::this_thread::sleep_for(200ms);
+			cb(67);
+		});
+		thread.detach();
+	}};
+	TEST_CO_ASSERT(t, !async.await_ready());
+	co_await async;
+	TEST_CO_ASSERT(t, async.await_ready());
+	TEST_CO_ASSERT(t, async.get() == 67);
+	co_return true;
 }
 
 /*

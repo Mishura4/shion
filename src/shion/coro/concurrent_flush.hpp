@@ -34,7 +34,7 @@ namespace coro
 #endif
 
 SHION_EXPORT template <typename T, typename Allocator = void>
-class alignas(64) concurrent_flush
+class concurrent_flush
 {
 protected:
 	struct node
@@ -72,7 +72,7 @@ public:
 	class iterator
 	{
 	public:
-		using value_type     = std::remove_reference_t<T>;
+		using value_type = std::remove_reference_t<T>;
 		using reference = value_type&;
 		using pointer = value_type*;
 		using difference_type = void;

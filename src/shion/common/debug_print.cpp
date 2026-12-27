@@ -13,7 +13,7 @@
 		#include <atomic>
 	#endif
 
-	#if _WIN32
+	#if SHION_MSVC
 		#include <Windows.h>
 		#include <corecrt.h>
 	#endif
@@ -23,7 +23,7 @@
 	#endif
 #endif
 
-#ifdef _WIN32
+#if SHION_MSVC
 
 namespace SHION_NAMESPACE
 {
@@ -77,11 +77,24 @@ std::basic_ostream<char>& shion::cdbg = shion::dcout_impl;
 
 #else
 
+std::basic_ostream<char>& shion::cdbg = std::cerr;
+
+#endif
+
 namespace SHION_NAMESPACE
 {
 
-std::basic_ostream<char>& shion::cdbg = std::cerr;
-
+void detail::src_print_impl(std::ostream& stream, std::source_location loc, std::string_view fmt, std::format_args args)
+{
+#if defined(__cpp_lib_syncbuf) && __cpp_lib_syncbuf >= 201803LL
+	std::osyncstream lock(stream);
+	auto& s = lock;
+#else
+	auto& s = stream;
+#endif
+	s << '[' << loc.file_name() << '.' << loc.line() << "] ";
+	s << std::vformat(fmt, args);
+	s << std::endl;
 }
 
-#endif
+}
