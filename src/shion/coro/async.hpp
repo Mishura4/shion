@@ -48,31 +48,37 @@ template <typename Value>
 using async_state_owner = async_coro_promise<Value, void>;
 
 template <typename T>
-struct async_callback
+class async_callback : promise_state_owner<std::coroutine_handle<async_coro_promise<T, void>>>
 {
+private:
 	using handle_type = std::coroutine_handle<async_coro_promise<T, void>>;
-	using signature = void(T);
+	using base = promise_state_owner<handle_type>;
 
-	handle_type handle = nullptr;
+public:
+	using signature = void(T);
+	using base::base;
 
 	template <std::convertible_to<T> U>
 	void operator()(U&& value) const
 	{
-		handle.promise().emplace_value(std::forward<U>(value));
+		this->get_promise_state().emplace_value(std::forward<U>(value));
 	}
 };
 
 template <>
-struct async_callback<void>
+class async_callback<void> : promise_state_owner<std::coroutine_handle<async_coro_promise<void, void>>>
 {
+private:
 	using handle_type = std::coroutine_handle<async_coro_promise<void, void>>;
-	using signature = void();
+	using base = promise_state_owner<handle_type>;
 
-	handle_type handle = nullptr;
+public:
+	using signature = void();
+	using base::base;
 
 	void operator()() const
 	{
-		handle.promise().emplace_value();
+		this->get_promise_state().emplace_value();
 	}
 };
 

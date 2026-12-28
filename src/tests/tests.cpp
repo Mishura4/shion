@@ -82,6 +82,7 @@ std::vector<test_suite> init() {
 	coro.make_test("task single await", &task_await);
 	coro.make_test("task is eager", &task_is_eager);
 	coro.make_test("task reawait", &task_reawait);
+	coro.make_test("task lifetime", &task_lifetime);
 	coro.make_test("task await queue", &task_awaitqueue);
 	coro.make_test("task race", &task_race);
 	coro.make_test("task abandon", &task_abandon);

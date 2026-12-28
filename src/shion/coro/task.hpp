@@ -47,18 +47,38 @@ public:
 	constexpr static auto initial_suspend() -> std::suspend_never { return {}; }
 };
 
+
+#ifdef __clang__
+#	if __clang_major__ < 23 // https://github.com/llvm/llvm-project/issues/193412
+#		define SHION_SHARED_TASK_NO_BYPASS_TASK 1
+#	endif
+#endif
+
+#ifndef SHION_SHARED_TASK_NO_BYPASS_TASK
+#	define SHION_SHARED_TASK_NO_BYPASS_TASK 1
+#endif
+
+#if SHION_SHARED_TASK_NO_BYPASS_TASK
+
 template <typename Reference, typename Value, typename Allocator>
-class shared_task_promise : public basic_coro_promise<detail::coro::shared_continuation_controller<Allocator>, Reference, Value>
+class shared_task_promise : public task_promise<Reference, Value, Allocator>
 {
-	using base = basic_coro_promise<detail::coro::shared_continuation_controller<Allocator>, Reference, Value>;
+	using base = task_promise<Reference, Value, Allocator>;
 
 public:
 	using base::base;
 	using base::operator=;
-	using awaitable = task<Reference, Value, Allocator>;
+	using awaitable = shared_task<Reference, Value, Allocator>;
 
 	constexpr static auto initial_suspend() -> std::suspend_never { return {}; }
 };
+
+#else
+
+template <typename Reference, typename Value, typename Allocator>
+using shared_task_promise = task_promise<Reference, Value, Allocator>;
+
+#endif
 
 }
 
@@ -88,18 +108,17 @@ class task : public basic_coroutine<Reference, detail::coro::task_promise<Refere
 public:
 	using base::base;
 };
-
 /**
  * @class task task.h coro/task.h
  * @brief A coroutine task. It starts immediately on construction and can be copyed around and co_await-ed by multiple clients, making it perfect for parallel coroutines returning a value.
  */
 template <typename Reference, typename Value, typename Allocator>
 class shared_task : public basic_awaitable<
-	Reference, promise_state_owner<std::coroutine_handle<detail::coro::task_promise<Reference, Value, Allocator>>>
+	Reference, promise_state_owner<std::coroutine_handle<detail::coro::shared_task_promise<Reference, Value, Allocator>>>
 >
 {
 	using base = basic_awaitable<
-		Reference, promise_state_owner<std::coroutine_handle<detail::coro::task_promise<Reference, Value, Allocator>>>
+		Reference, promise_state_owner<std::coroutine_handle<detail::coro::shared_task_promise<Reference, Value, Allocator>>>
 	>;
 
 	template <typename T>
@@ -109,17 +128,24 @@ class shared_task : public basic_awaitable<
 	}
 
 public:
-	using promise_type = typename task<Reference, Value, Allocator>::promise_type;
+	using promise_type = typename detail::coro::shared_task_promise<Reference, Value, Allocator>;
+	using base::base;
 
 	shared_task() = default;
 	shared_task(const shared_task& other) :
-		base(other.get_coroutine_handle())
+		base(other)
 	{
 	}
 
+#if SHION_SHARED_TASK_NO_BYPASS_TASK
+	shared_task(task<Reference, Value, Allocator> other) :
+		base(_from_awaitable(std::move(other)))
+	{}
+#else
 	shared_task(task<Reference, Value, Allocator> other) :
 		base(std::move(other))
 	{}
+#endif
 
 	explicit shared_task(async<Reference, Value> other) :
 		base(_from_awaitable(std::move(other)))
@@ -140,7 +166,7 @@ public:
 	shared_task& operator=(shared_task&&) = default;
 	shared_task& operator=(const shared_task& other)
 	{
-		this->get_coroutine_handle() = other.get_coroutine_handle();
+		static_cast<base&>(*this) = other;
 		return *this;
 	}
 };

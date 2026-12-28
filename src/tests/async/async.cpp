@@ -124,33 +124,6 @@ auto tests::async_await(test& t) -> async<bool>
 	co_return true;
 }
 
-/*
-template <auto>
-struct incrementer
-{
-	alignas(64) inline static std::atomic<int> incremented = 0;
-	alignas(64) inline static std::atomic<int> decremented = 0;
-	bool owns = true;
-		
-	incrementer() { ++incremented; }
-	incrementer(incrementer&& other) noexcept : owns(std::exchange(other.owns, false))
-	{
-	}
-
-	auto operator=(incrementer&& other) noexcept -> incrementer&
-	{
-		owns = std::exchange(other.owns, false);
-		return *this;
-	}
-
-	~incrementer()
-	{
-		if (owns)
-			++decremented;
-	}
-};
-*/
-
 bool tests::async_dangling(test& t)
 {
 	/*
@@ -179,6 +152,13 @@ bool tests::async_dangling(test& t)
 
 bool tests::async_destruction(test& t)
 {
+	int counter = 0;
+	auto foo = [](raii_tracker) -> async<int> {
+		co_return 42;
+	}(raii_tracker{counter});
+	TEST_ASSERT(t, counter == 1);
+	foo = {};
+	TEST_ASSERT(t, counter == 0);
 	return true;
 }
 

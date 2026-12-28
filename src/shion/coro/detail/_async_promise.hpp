@@ -124,7 +124,7 @@ public:
 		return value & flags::sf_ready;
 	}
 
-	bool abandon() noexcept
+	bool abandon([[maybe_unused]] bool is_final_suspend) noexcept
 	{
 		auto previous = state.fetch_or(flags::sf_broken, std::memory_order_relaxed);
 		return (previous & (sf_done | sf_broken)) != 0;

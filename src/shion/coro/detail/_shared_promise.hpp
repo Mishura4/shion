@@ -188,15 +188,18 @@ public:
 
 	void grab() noexcept
 	{
-		_num_tasks.fetch_add(1, std::memory_order_relaxed);
+		auto refcount = _num_tasks.fetch_add(1, std::memory_order_relaxed);
+		debug_print("grabbing {:p}: refcount was {}", (void*)this, refcount);
 	}
 	
-	bool abandon() noexcept
+	bool abandon([[maybe_unused]] bool is_final_suspend) noexcept
 	{
-		if (_num_tasks.fetch_sub(1, std::memory_order_acq_rel) > 1)
+		auto refcount = _num_tasks.fetch_sub(1, std::memory_order_acq_rel);
+		debug_print("Abandon {:p}: refcount was {}", (void*)this, refcount);
+		if (refcount > 1)
 			return false;
 
-		debug_print("Abandon: notifying awaiters");
+		debug_print("Abandon {:p}: notifying awaiters", (void*)this);
 		auto flushed = this->flush([](coro_handle<> handle)
 		{
 			try

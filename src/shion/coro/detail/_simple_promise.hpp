@@ -56,7 +56,7 @@ public:
 	}
 
 	constexpr static bool await_ready() noexcept { return false; }
-	constexpr auto        await_suspend(detail::coro::coro_handle<> self_coroutine) noexcept -> detail::coro::coro_handle<>
+	constexpr auto        await_suspend(detail::coro::coro_handle<>) noexcept -> detail::coro::coro_handle<>
 	{
 		if (auto controller = std::exchange(_self, nullptr))
 		{
@@ -65,15 +65,41 @@ public:
 			{
 				return awaiter;
 			}
-			self_coroutine.destroy();
 		}
 		return std::noop_coroutine();
 	}
 	constexpr static void await_resume() noexcept {}
 	constexpr static void finalize() noexcept {}
 
-private:
+protected:
 	Controller* _self   = nullptr;
+};
+
+SHION_EXPORT template <typename Controller>
+class final_suspend_and_continue : public suspend_and_continue<Controller>
+{
+public:
+	constexpr auto        await_suspend(detail::coro::coro_handle<> self_coroutine) noexcept -> detail::coro::coro_handle<>
+	{
+		if (auto controller = std::exchange(this->_self, nullptr))
+		{
+			on_scope_exit cleanup = [controller, &self_coroutine]() {
+				debug_print("final_suspend abandoning {:p}", (void*)controller);
+				if (controller->abandon(true))
+				{
+					debug_print("final_suspend destroying {:p}", (void*)controller);
+					destroy(self_coroutine);
+				}
+			};
+
+			auto awaiter = controller->release_awaiter();
+			if (awaiter != nullptr)
+			{
+				return awaiter;
+			}
+		}
+		return std::noop_coroutine();
+	}
 };
 
 SHION_EXPORT template <typename Ref, typename Value = void>
@@ -335,9 +361,9 @@ public:
 
 	static constexpr void grab() noexcept {}
 
-	static constexpr bool abandon() noexcept
+	static constexpr bool abandon(bool is_final_suspend) noexcept
 	{
-		return true;
+		return !is_final_suspend;
 	}
 
 	static constexpr bool ready() noexcept
@@ -794,15 +820,14 @@ private:
 				if constexpr (destroyable<std::remove_cvref_t<decltype(state)>>)
 				{
 					using shion::destroy;
+					debug_print("promise_state_owner {:p} destroying {:p}", (void*)this, (void*)&base::get_promise_state(state));
 					destroy(state);
 				}
 			}
 		};
-
-		if constexpr (requires { state.abandon(this); })
-			abandoned = base::get_promise_state(state).abandon(this);
-		else
-			abandoned = base::get_promise_state(state).abandon();
+		
+		debug_print("promise_state_owner {:p} abandoning {:p}", (void*)this, (void*)&base::get_promise_state(state));
+		abandoned = base::get_promise_state(state).abandon(false);
 	}
 
 public:
@@ -811,8 +836,8 @@ public:
 	explicit constexpr promise_state_owner(const promise_state_owner& other) requires (std::copy_constructible<base>) :
 		base(other)
 	{
-		if (base::is_valid_state())
-			base::grab();
+		if (this->is_valid_state())
+			this->get_promise_state().grab();
 	}
 
 	constexpr promise_state_owner(promise_state_owner&&) = default;
@@ -834,12 +859,19 @@ public:
 		return *this;
 	}
 
-	constexpr void abandon() noexcept requires(requires (promise_state_owner* self) { self->release(); })
+	constexpr void abandon() noexcept
 	{
 		if (!this->is_valid_state())
 			return;
-		
-		_abandon(this->release());
+
+		if constexpr (requires (promise_state_owner* self) { self->release(); })
+		{
+			_abandon(this->release());
+		}
+		else
+		{
+			_abandon(this->get_promise_state());
+		}
 	}
 };
 
@@ -975,9 +1007,9 @@ public:
 
 	static constexpr auto initial_suspend() noexcept -> lazy_start { return {}; }
 
-	constexpr auto final_suspend() noexcept -> suspend_and_continue<Controller>
+	constexpr auto final_suspend() noexcept -> final_suspend_and_continue<Controller>
 	{
-		return suspend_and_continue<Controller>{ std::addressof(this->get_promise_state()) };
+		return final_suspend_and_continue<Controller>{ std::addressof(this->get_promise_state()) };
 	}
 
 	template <typename Self>
