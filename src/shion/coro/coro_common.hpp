@@ -214,7 +214,7 @@ SHION_EXPORT
 struct job;
 
 SHION_EXPORT template <typename Value>
-class async_promise;
+class promise;
 
 SHION_EXPORT template <typename Value, typename Allocator = void>
 class shared_promise;
@@ -261,6 +261,9 @@ class basic_coroutine;
 SHION_EXPORT template <typename Ref, typename Value = void>
 class awaitable;
 
+SHION_EXPORT template <typename Ref, typename Value = void, typename Awaitable = void>
+class shared_awaitable;
+
 }
 
 /**
@@ -287,12 +290,9 @@ inline int coro_alloc_count = 0;
 
 SHION_EXPORT using namespace coro::legacy;
 
-SHION_EXPORT using coro::async_promise;
-SHION_EXPORT using coro::shared_promise;
+SHION_EXPORT using coro::promise;
+SHION_EXPORT template <typename Ref, typename Value = void> using awaitable = promise<detail::coro::promise_value_t<Ref, Value>>::awaitable;
 
-SHION_EXPORT template <typename Value> using promise = async_promise<Value>;
-
-SHION_EXPORT using coro::awaitable;
 SHION_EXPORT using coro::async;
 SHION_EXPORT using coro::coroutine;
 SHION_EXPORT using coro::task;

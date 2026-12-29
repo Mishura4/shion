@@ -24,27 +24,10 @@ namespace SHION_NAMESPACE
 namespace detail::coro
 {
 
-template <typename Controller, typename Reference, typename Value = void>
-class promise_coroutine;
-
-SHION_EXPORT template <typename Controller, typename Reference, typename Value>
-class promise_coro_promise : public basic_coro_promise<Controller, Reference, Value>
+template <typename Reference, typename Promise>
+class promise_coroutine : protected basic_coroutine<Reference, Promise>
 {
-	using base = basic_coro_promise<Controller, Reference, Value>;
-
-public:
-	using base::base;
-	using base::operator=;
-	using awaitable = promise_coroutine<Controller, Reference, Value>;
-	using handle = std_coroutine::coroutine_handle<promise_coro_promise>;
-	
-	constexpr static auto initial_suspend() -> std::suspend_always { return {}; }
-};
-	
-template <typename Controller, typename Reference, typename Value>
-class promise_coroutine : public basic_coroutine<Reference, promise_coro_promise<Controller, Reference, Value>>
-{
-	using base = basic_coroutine<Reference, promise_coro_promise<Controller, Reference, Value>>;
+	using base = basic_coroutine<Reference, Promise>;
 
 protected:
 	bool _awaitable_retrieved = false;
@@ -109,15 +92,15 @@ namespace coro
 {
 
 SHION_EXPORT template <typename Value>
-class async_promise : public detail::coro::promise_coroutine<detail::coro::atomic_continuation_controller, Value>
+class promise : public detail::coro::promise_coroutine<Value, async_coro_promise<Value>>
 {
-	using base = detail::coro::promise_coroutine<detail::coro::atomic_continuation_controller, Value>;
+	using base = detail::coro::promise_coroutine<Value, async_coro_promise<Value>>;
 
 protected:
-	async_promise(base&& dummy) : base(std::move(dummy)) {}
+	promise(base&& dummy) : base(std::move(dummy)) {}
 
 public:
-	using awaitable = awaitable<Value, void>;
+	using awaitable = async<Value, void>;
 	using base::base;
 
 	auto get_awaitable()
@@ -127,11 +110,25 @@ public:
 	}
 };
 
-static_assert(std::movable<async_promise<int>>);
+static_assert(std::movable<promise<int>>);
 
 SHION_EXPORT template <typename Value, typename Allocator>
-class shared_promise : public basic_promise<detail::coro::shared_continuation_controller<Allocator>, Value, void>
+class shared_promise : public detail::coro::promise_coroutine<Value, detail::coro::task_promise<Value, void, Allocator>>
 {
+	using base = detail::coro::promise_coroutine<Value, detail::coro::task_promise<Value, void, Allocator>>;
+
+protected:
+	shared_promise(base&& dummy) : base(std::move(dummy)) {}
+
+public:
+	using awaitable = task<Value, void, Allocator>;
+	using base::base;
+
+	auto get_awaitable()
+	{
+		on_scope_exit on_exit = [this]() { this->_awaitable_retrieved = true; };
+		return awaitable(this->get_coroutine_handle());
+	}
 };
 
 }

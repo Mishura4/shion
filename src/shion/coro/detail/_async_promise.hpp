@@ -201,7 +201,7 @@ public:
 namespace coro
 {
 
-SHION_EXPORT template <typename Reference, typename Value>
+SHION_EXPORT template <typename Reference, typename Value = void>
 class async_coro_promise : public basic_coro_promise<detail::coro::atomic_continuation_controller, Reference, Value>
 {
 	using base = basic_coro_promise<detail::coro::atomic_continuation_controller, Reference, Value>;
