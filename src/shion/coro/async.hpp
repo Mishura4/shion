@@ -19,77 +19,6 @@ namespace SHION_NAMESPACE
 namespace coro
 {
 
-SHION_EXPORT template <typename Reference, typename Value>
-class async_coro_promise : public basic_coro_promise<detail::coro::atomic_continuation_controller, Reference, Value>
-{
-	using base = basic_coro_promise<detail::coro::atomic_continuation_controller, Reference, Value>;
-
-public:
-	using awaitable = async<Reference, Value>;
-	
-	using base::base;
-	using base::operator=;
-
-	constexpr static auto initial_suspend() -> std::suspend_never { return {}; }
-};
-
-}
-
-namespace detail::coro
-{
-
-template <typename Reference, typename Value>
-using async_value_t = std::conditional_t<std::is_void_v<Value>, Reference, Value>;
-
-template <typename Value>
-using async_state = detail::coro::promise_state<detail::coro::atomic_continuation_controller, Value, void>;
-
-template <typename Value>
-using async_state_owner = async_coro_promise<Value, void>;
-
-template <typename T>
-class async_callback : promise_state_owner<std::coroutine_handle<async_coro_promise<T, void>>>
-{
-private:
-	using handle_type = std::coroutine_handle<async_coro_promise<T, void>>;
-	using base = promise_state_owner<handle_type>;
-
-public:
-	using signature = void(T);
-	using base::base;
-
-	template <std::convertible_to<T> U>
-	void operator()(U&& value) const
-	{
-		this->get_promise_state().emplace_value(std::forward<U>(value));
-	}
-};
-
-template <>
-class async_callback<void> : promise_state_owner<std::coroutine_handle<async_coro_promise<void, void>>>
-{
-private:
-	using handle_type = std::coroutine_handle<async_coro_promise<void, void>>;
-	using base = promise_state_owner<handle_type>;
-
-public:
-	using signature = void();
-	using base::base;
-
-	void operator()() const
-	{
-		this->get_promise_state().emplace_value();
-	}
-};
-
-template <typename T>
-using callback_signature_t = typename async_callback<T>::signature;
-
-}
-
-namespace coro
-{
-
 SHION_EXPORT struct async_dummy
 {
 	int* dummy_shared_state = nullptr;
@@ -103,12 +32,12 @@ SHION_EXPORT struct async_dummy
  */
 template <typename Reference, typename Value>
 class async : public basic_coroutine<
-	Reference, async_coro_promise<detail::coro::async_value_t<Reference, Value>, void>
+	Reference, async_coro_promise<detail::coro::promise_value_t<Reference, Value>, void>
 >
 {
-	using base = basic_coroutine<Reference, async_coro_promise<detail::coro::async_value_t<Reference, Value>, void>>;
-	using value_t = detail::coro::async_value_t<Reference, Value>;
-	using callback_signature = detail::coro::callback_signature_t<value_t>;
+	using base = basic_coroutine<Reference, async_coro_promise<detail::coro::promise_value_t<Reference, Value>, void>>;
+	using value_t = detail::coro::promise_value_t<Reference, Value>;
+	using callback_signature = typename detail::coro::async_callback<value_t>::signature;
 
 	using base::base;
 
@@ -142,19 +71,6 @@ private:
 		}
 	};
 
-#ifdef _WIN32
-	#pragma warning(push)
-	#pragma warning(disable: 4033)
-#endif
-	static auto _build() -> async
-	{
-		co_await std::suspend_always{};
-		unreachable();
-	}
-#ifdef _WIN32
-	#pragma warning(pop)
-#endif
-
 public:
 	/**
 	 * @brief Construct an async object wrapping an object method, the call is made immediately by forwarding to <a href="https://en.cppreference.com/w/cpp/utility/functional/invoke">std::invoke</a> and can be awaited later to retrieve the result.
@@ -167,7 +83,7 @@ public:
 #ifndef _DOXYGEN_
 	requires std::invocable<Fun, Obj, Args..., callback_signature>
 #endif
-	explicit async(Obj &&obj, Fun &&fun, Args&&... args) : async{ _build() }
+	explicit async(Obj &&obj, Fun &&fun, Args&&... args) : async{ detail::coro::_make_dummy_coroutine<async>() }
 	{
 		std::invoke(
 			std::forward<Fun>(fun),
@@ -187,7 +103,7 @@ public:
 #ifndef _DOXYGEN_
 	requires std::invocable<Fun, Args..., callback_signature>
 #endif
-	explicit async(Fun &&fun, Args&&... args) : async{ _build() }
+	explicit async(Fun &&fun, Args&&... args) : async{ detail::coro::_make_dummy_coroutine<async>() }
 	{
 		std::invoke(
 			std::forward<Fun>(fun),

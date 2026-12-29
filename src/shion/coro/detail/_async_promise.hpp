@@ -126,7 +126,7 @@ public:
 
 	bool abandon([[maybe_unused]] bool is_final_suspend) noexcept
 	{
-		auto previous = state.fetch_or(flags::sf_broken, std::memory_order_relaxed);
+		auto previous = state.fetch_or(is_final_suspend ? flags::sf_done : flags::sf_broken, std::memory_order_relaxed);
 		return (previous & (sf_done | sf_broken)) != 0;
 	}
 
@@ -162,7 +162,6 @@ public:
 
 			auto controller = std::exchange(_self, nullptr);
 			auto prev = controller->state.fetch_or(flags::sf_ready, std::memory_order_acq_rel);
-			SHION_ASSERT(!(prev & flags::sf_ready));
 			
 			if constexpr (Resume)
 			{
@@ -194,6 +193,65 @@ public:
 	constexpr auto acquire_set_value(auto&&...) -> set_value<Resume>
 	{
 		return { this };
+	}
+};
+
+}
+
+namespace coro
+{
+
+SHION_EXPORT template <typename Reference, typename Value>
+class async_coro_promise : public basic_coro_promise<detail::coro::atomic_continuation_controller, Reference, Value>
+{
+	using base = basic_coro_promise<detail::coro::atomic_continuation_controller, Reference, Value>;
+
+public:
+	using awaitable = async<Reference, Value>;
+	
+	using base::base;
+	using base::operator=;
+
+	constexpr static auto initial_suspend() -> std::suspend_never { return {}; }
+};
+
+}
+
+namespace detail::coro
+{
+
+template <typename T, typename Promise = async_coro_promise<T, void>>
+class async_callback : promise_state_owner<std::coroutine_handle<Promise>>
+{
+private:
+	using handle_type = std::coroutine_handle<Promise>;
+	using base = promise_state_owner<handle_type>;
+
+public:
+	using signature = void(T);
+	using base::base;
+
+	template <std::convertible_to<T> U>
+	void operator()(U&& value) const
+	{
+		this->get_promise_state().emplace_value(std::forward<U>(value));
+	}
+};
+
+template <typename Promise>
+class async_callback<void, Promise> : promise_state_owner<std::coroutine_handle<Promise>>
+{
+private:
+	using handle_type = std::coroutine_handle<Promise>;
+	using base = promise_state_owner<handle_type>;
+
+public:
+	using signature = void();
+	using base::base;
+
+	void operator()() const
+	{
+		this->get_promise_state().emplace_value();
 	}
 };
 

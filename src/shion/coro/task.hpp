@@ -107,7 +107,11 @@ class task : public basic_coroutine<Reference, detail::coro::task_promise<Refere
 
 public:
 	using base::base;
+
+	auto share() -> shared_task<Reference, Value>
+	;
 };
+
 /**
  * @class task task.h coro/task.h
  * @brief A coroutine task. It starts immediately on construction and can be copyed around and co_await-ed by multiple clients, making it perfect for parallel coroutines returning a value.
@@ -151,7 +155,7 @@ public:
 		base(_from_awaitable(std::move(other)))
 	{}
 
-	explicit shared_task(co_awaitable<Reference, Value> other) :
+	explicit shared_task(awaitable<Reference, Value> other) :
 		base(_from_awaitable(std::move(other)))
 	{}
 
@@ -185,6 +189,12 @@ SHION_EXPORT template <typename T>
 auto share(T&& value)
 {
 	return shared_task(from_awaitable{}, std::forward<T>(value));
+}
+
+template <typename Reference, typename Value, typename Allocator>
+auto task<Reference, Value, Allocator>::share() -> shared_task<Reference, Value>
+{
+	return shared_task<Reference, Value>(from_awaitable{}, std::move(*this));
 }
 
 }

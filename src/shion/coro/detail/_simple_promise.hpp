@@ -102,9 +102,6 @@ public:
 	}
 };
 
-SHION_EXPORT template <typename Ref, typename Value = void>
-class co_awaitable;
-
 }
 
 namespace detail::coro
@@ -385,6 +382,7 @@ public:
 	constexpr promise_state_holder(In&& handle) noexcept(std::is_nothrow_constructible_v<T, In>) :
 		_handle(std::forward<In>(handle))
 	{}
+
 	constexpr ~promise_state_holder() = default;
 	
 	constexpr auto operator=(const promise_state_holder&) -> promise_state_holder& = default;
@@ -561,7 +559,7 @@ class promise_state_accessor_base<T> : public promise_state_holder<T>
 public:
 	using promise_state_holder<T>::promise_state_holder;
 	using promise_state_type = T;
-	using propagate_type = promise_state_accessor_base<std::conditional_t<std::is_copy_constructible_v<T>, T, T&>>;
+	using propagate_type = std::conditional_t<std::is_copy_constructible_v<T>, T, T&>;
 
 	constexpr static bool is_valid_state(T const& state) noexcept
 	{
@@ -607,7 +605,6 @@ class promise_state_accessor_base<T> : public promise_state_holder<T>
 public:
 	using promise_state_holder<T>::promise_state_holder;
 	using promise_state_type = T;
-	using propagate_type = promise_state_accessor_base&;
 	
 	explicit(!std::convertible_to<std::remove_reference_t<T>, T>) constexpr promise_state_accessor_base(promise_state_accessor_base<std::remove_reference_t<T>> other) :
 		promise_state_holder<T>(static_cast<T>(other.state))
@@ -631,7 +628,7 @@ class promise_state_accessor_base<std::in_place_type_t<T>> : public promise_stat
 public:
 	using promise_state_holder<std::in_place_type_t<T>>::promise_state_holder;
 	using promise_state_type = T;
-	using propagate_type = promise_state_accessor_base<std::in_place_type_t<T&>>;
+	using propagate_type = std::in_place_type_t<T&>;
 	
 	static constexpr bool is_valid_state(T const&) noexcept { return true; }
 	
@@ -685,7 +682,7 @@ class promise_state_accessor_base : public promise_state_holder<T>
 public:
 	using promise_state_holder<T>::promise_state_holder;
 	using promise_state_type = T;
-	using propagate_type = promise_state_accessor_base<std::in_place_type_t<T&>>;
+	using propagate_type = std::in_place_type_t<T&>;
 	
 	static constexpr bool is_valid_state(T const&) noexcept { return true; }
 	
@@ -707,6 +704,22 @@ public:
 	constexpr static auto get_promise_state(T const&& state) noexcept -> decltype(auto)
 	{
 		return std::move<T>(state);
+	}
+};
+
+template <typename T>
+class promise_state_accessor_base<std::shared_ptr<T>> : public promise_state_holder<std::shared_ptr<T>>
+{
+public:
+	using promise_state_holder<std::shared_ptr<T>>::promise_state_holder;
+	using promise_state_type = T;
+	using propagate_type = std::shared_ptr<T>;
+	
+	static constexpr bool is_valid_state(std::shared_ptr<T> const& ptr) noexcept { return ptr != nullptr; }
+	
+	constexpr static auto get_promise_state(const std::shared_ptr<T>& ptr) noexcept -> decltype(auto)
+	{
+		return *ptr;
 	}
 };
 
@@ -753,7 +766,7 @@ public:
 	}
 };
 
-SHION_EXPORT template <typename T>
+template <typename T>
 class promise_state_accessor : public detail::coro::promise_state_accessor_base<T>
 {
 private:
@@ -808,26 +821,32 @@ public:
 template <typename T>
 class promise_state_owner : public promise_state_accessor<T>
 {
-private:
+protected:
 	using base = promise_state_accessor<T>;
 
-	constexpr void _abandon(auto&& state)
+	constexpr bool _abandon(auto&& handle)
 	{
 		bool abandoned = true;
 		on_scope_exit cleanup = [&] {
 			if (abandoned)
 			{
-				if constexpr (destroyable<std::remove_cvref_t<decltype(state)>>)
+				if constexpr (destroyable<std::remove_cvref_t<decltype(handle)>>)
 				{
 					using shion::destroy;
-					debug_print("promise_state_owner {:p} destroying {:p}", (void*)this, (void*)&base::get_promise_state(state));
-					destroy(state);
+					debug_print("promise_state_owner {:p} destroying {:p}", (void*)this, (void*)&base::get_promise_state(handle));
+					destroy(handle);
 				}
 			}
 		};
 		
-		debug_print("promise_state_owner {:p} abandoning {:p}", (void*)this, (void*)&base::get_promise_state(state));
-		abandoned = base::get_promise_state(state).abandon(false);
+		debug_print("promise_state_owner {:p} abandoning {:p}", (void*)this, (void*)&base::get_promise_state(handle));
+		abandoned = base::get_promise_state(handle).abandon(false);
+		return abandoned;
+	}
+
+	constexpr bool _abandon()
+	{
+		return _abandon(this->_get_handle());
 	}
 
 public:
@@ -859,18 +878,18 @@ public:
 		return *this;
 	}
 
-	constexpr void abandon() noexcept
+	constexpr bool abandon() noexcept
 	{
 		if (!this->is_valid_state())
-			return;
+			return false;
 
 		if constexpr (requires (promise_state_owner* self) { self->release(); })
 		{
-			_abandon(this->release());
+			return _abandon(this->release());
 		}
 		else
 		{
-			_abandon(this->get_promise_state());
+			return _abandon();
 		}
 	}
 };
@@ -910,7 +929,7 @@ public:
 protected:
 	using accessor = StateHolder<promise_state<Controller, Value, Carry>>;
 	using propagate_accessor = detail::coro::propagate_accessor<accessor>;
-	using default_awaitable = basic_awaitable<Value, propagate_accessor>;
+	using default_awaitable = basic_awaitable<Value, StateHolder<promise_state_type>>;
 	using value_storage = typename promise_state_type::value_storage;
 	using carry_storage = typename promise_state_type::carry_storage;
 	
@@ -949,190 +968,23 @@ public:
 	}
 	
 	template <typename Cast = propagate_accessor, typename Self>
-	requires requires (Controller controller, basic_promise self)
-	{
-		{ controller.template spawn_awaitable<typename std::remove_cvref_t<Self>::awaitable>(static_cast<Cast>(self)) } -> std::destructible;
-	}
 	constexpr auto get_awaitable(this Self&& self) -> decltype(auto)
 	{
+		using me = std::remove_cvref_t<Self>;
 		using awaitable_type = typename std::remove_cvref_t<Self>::awaitable;
-		auto& state = std::forward<Self>(self).get_promise_state();
-		return state.template spawn_awaitable<awaitable_type>(static_cast<Cast>(self));
-	}
-};
-
-template <typename State>
-using coro_promise_state_owner = promise_state_owner<std::in_place_type_t<State>>;
-
-}
-
-namespace detail::coro
-{
-
-template <typename Controller, typename Ref, typename Value, typename YieldRef, typename YieldValue>
-class basic_coro_promise_base : public basic_promise<
-	Controller,
-	std::conditional_t<std::is_void_v<Value>, Ref, Value>,
-	std::conditional_t<std::is_void_v<YieldValue>, YieldRef, YieldValue>,
-	coro_promise_state_owner
->
-{
-private:
-	using base = basic_promise<
-		Controller,
-		std::conditional_t<std::is_void_v<Value>, Ref, Value>,
-		std::conditional_t<std::is_void_v<YieldValue>, YieldRef, YieldValue>,
-		coro_promise_state_owner
-	>;
-
-	struct lazy_start : std::suspend_always
-	{
-		template <typename U>
-		static void await_suspend(std::coroutine_handle<U> self) noexcept
+		if constexpr (requires (Controller controller, basic_promise self)
 		{
-			self.promise().get_promise_state().release_awaiter(self);
+			{ controller.template spawn_awaitable<awaitable_type>(static_cast<Cast>(self)) } -> std::destructible;
+		})
+		{
+			auto& state = std::forward<Self>(self).get_promise_state();
+			return state.template spawn_awaitable<awaitable_type>(static_cast<Cast>(self));
 		}
-	};
-	
-public:
-	using base::base;
-	using base::get_promise_state;
-	using typename base::value_type;
-	using typename base::promise_state_type; // Expose this as public ; because coroutine stuff often needs it
-
-	constexpr void unhandled_exception() noexcept
-	{
-		this->emplace_exception(std::current_exception());
+		else
+		{
+			return typename std::remove_cvref_t<Self>::awaitable{ std::forward<Self>(self)};
+		}
 	}
-
-	static constexpr auto initial_suspend() noexcept -> lazy_start { return {}; }
-
-	constexpr auto final_suspend() noexcept -> final_suspend_and_continue<Controller>
-	{
-		return final_suspend_and_continue<Controller>{ std::addressof(this->get_promise_state()) };
-	}
-
-	template <typename Self>
-	constexpr auto get_return_object(this Self& self) noexcept
-	{
-		return typename Self::awaitable{ std::coroutine_handle<Self>::from_promise(self) };
-	}
-};
-
-template <typename Controller, typename Ref, typename Value, typename YieldRef, typename YieldValue>
-class basic_coro_promise_return : public basic_coro_promise_base<Controller, Ref, Value, YieldRef, YieldValue>
-{
-	using base = basic_coro_promise_base<Controller, Ref, Value, YieldRef, YieldValue>;
-
-public:
-	using base::base;
-	using return_type = Ref;
-	using return_reference = Ref;
-
-	constexpr void return_value(Ref&& value) noexcept(noexcept(this->emplace_value(std::declval<Ref&&>())))
-		requires (std::constructible_from<Ref, Ref&&>)
-	{
-		this->template emplace_value<false, Ref&&>(std::forward<Ref>(value));
-	}
-
-	constexpr void return_value(const Ref& value) noexcept(noexcept(this->emplace_value(std::declval<const Ref&>())))
-		requires (!std::is_reference_v<Ref> && std::copy_constructible<Ref>)
-	{
-		this->template emplace_value<false, const Ref&>(value);
-	}
-};
-
-template <typename Controller, typename Value, typename YieldRef, typename YieldValue>
-class basic_coro_promise_return<Controller, void, Value, YieldRef, YieldValue> :
-	public basic_coro_promise_base<Controller, void, Value, YieldRef, YieldValue>
-{
-	using base = basic_coro_promise_base<Controller, void, Value, YieldRef, YieldValue>;
-
-public:
-	using base::base;
-	using return_type = void;
-	using return_reference = void;
-	
-	constexpr void return_void() noexcept(noexcept(this->emplace_value()))
-	{
-		this->template emplace_value<false>();
-	}
-};
-
-template <typename Controller, typename Ref, typename Value, typename YieldRef, typename YieldValue>
-class basic_coro_promise_yield : public basic_coro_promise_return<Controller, Ref, Value, YieldRef, YieldValue>
-{
-	using base = basic_coro_promise_return<Controller, Ref, Value, YieldRef, YieldValue>;
-
-public:
-	using base::base;
-	using yield_type = YieldRef;
-	using yield_reference = yield_type;
-
-	constexpr auto yield_value(YieldRef&& value) noexcept(noexcept(this->emplace_carry(std::declval<YieldRef&&>())))
-		-> decltype(auto) requires (std::constructible_from<YieldRef, YieldRef&&>)
-	{
-		return this->template emplace_carry<true, YieldRef&&>(std::forward<YieldRef>(value));
-	}
-
-	constexpr auto yield_value(const YieldRef& value) noexcept(noexcept(this->emplace_carry(std::declval<const YieldRef&>())))
-		-> decltype(auto) requires (!std::is_reference_v<YieldRef> && std::copy_constructible<YieldRef>)
-	{
-		return this->template emplace_carry<true, const YieldRef&>(value);
-	}
-};
-
-template <typename Controller, typename Ref, typename Value, typename YieldValue>
-class basic_coro_promise_yield<Controller, Ref, Value, void, YieldValue> :
-	public basic_coro_promise_return<Controller, Ref, Value, void, YieldValue>
-{
-	using base = basic_coro_promise_return<Controller, Ref, Value, void, YieldValue>;
-
-public:
-	using base::base;
-	using yield_type = void;
-	using yield_reference = empty;
-
-	constexpr auto yield_value(empty = {}) noexcept(noexcept(this->emplace_carry()))
-		-> decltype(auto)
-	{
-		return this->template emplace_carry<true>();
-	}
-};
-
-template <typename Controller, typename Ref, typename Value>
-class basic_coro_promise_yield<Controller, Ref, Value, void, void> :
-	public basic_coro_promise_return<Controller, Ref, Value, void, void>
-{
-	using base = basic_coro_promise_return<Controller, Ref, Value, void, void>;
-
-public:
-	using base::base;
-};
-
-}
-
-namespace coro
-{
-
-template <typename Controller, typename Ref, typename Value, typename YieldRef, typename YieldValue>
-class basic_coro_promise : public detail::coro::basic_coro_promise_yield<
-	Controller, Ref, Value, YieldRef, YieldValue
->
-{
-private:
-	using base = detail::coro::basic_coro_promise_yield<
-		Controller, Ref, Value, YieldRef, YieldValue
-	>;
-
-public:
-	using base::base;
-	using base::get_promise_state;
-	using typename base::value_type;
-	using awaitable = co_awaitable<Ref, Value>;
-
-protected:
-	using base::get_awaitable;
 };
 
 }

@@ -62,6 +62,11 @@ std::vector<test_suite> init() {
 	SHION_MAKE_TEST(async, async_await);
 
 	auto& coro = ret.emplace_back("Coro");
+	coro.make_test("promise value", &promise_value);
+	coro.make_test("promise await", &promise_await);
+	coro.make_test("promise lifetime", &promise_lifetime);
+	coro.make_test("promise cancel", &promise_cancel);
+	
 	coro.make_test("enumerator finite", &enumerator_finite);
 	coro.make_test("enumerator infinite", &enumerator_infinite);
 	coro.make_test("enumerator references", &enumerator_references);

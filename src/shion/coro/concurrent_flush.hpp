@@ -51,7 +51,7 @@ protected:
 	using default_allocator = std::allocator<T>;
 	using node_allocator = allocator_rebind<Allocator, node, default_allocator>;
 	using node_alloctraits = std::allocator_traits<node_allocator>;
-	
+
 	inline static constexpr bool is_nothrow_alloc = noexcept(node_alloctraits::allocate(std::declval<node_allocator&>(), 1));
 
 	static constexpr void _invert(node*& head) noexcept
@@ -121,16 +121,15 @@ public:
 		using iterator::operator==;
 		using iterator::operator*;
 		using iterator::operator->;
-		
+
 		constexpr owning_iterator()                       = default;
 		constexpr owning_iterator(const owning_iterator&) = delete;
 		constexpr owning_iterator(owning_iterator&& other) noexcept :
 			iterator(std::exchange(other._current, nullptr)),
 			_alloc(other._alloc)
 		{
-			
 		}
-		
+
 		constexpr auto operator=(const owning_iterator&) -> owning_iterator& = delete;
 		constexpr auto operator=(owning_iterator&& other) noexcept -> owning_iterator&
 		{
@@ -138,12 +137,12 @@ public:
 			this->_alloc = other._alloc;
 			return *this;
 		}
-		
+
 		constexpr ~owning_iterator()
 		{
 			_destroy_all();
 		}
-		
+
 		constexpr auto operator++() noexcept -> owning_iterator&
 		{
 			on_scope_exit cleanup = [this, prev = this->_current]() {
@@ -154,7 +153,7 @@ public:
 		}
 
 		constexpr void operator++(int) const noexcept = delete;
-		
+
 	protected:
 		friend concurrent_flush;
 
@@ -162,13 +161,13 @@ public:
 			iterator(node),
 			_alloc(&alloc)
 		{}
-		
+
 		constexpr void _destroy_one(node* n) const
 		{
 			node_alloctraits::destroy(*_alloc, n);
 			node_alloctraits::deallocate(*_alloc, n, 1);
 		}
-		
+
 		constexpr void _destroy_all()
 		{
 			while (*this != std::default_sentinel)
@@ -176,13 +175,13 @@ public:
 				++(*this);
 			}
 		}
-		
+
 		node_allocator* _alloc = nullptr;
 	};
-	
+
 	template <typename... Args>
 	inline static constexpr bool is_nothrow_push = is_nothrow_alloc && std::is_nothrow_constructible_v<T, Args...>;
-	
+
 protected:
 	struct destroyer : public owning_iterator
 	{
@@ -192,7 +191,7 @@ protected:
 		{
 			this->_destroy_one(node);
 		}
-		
+
 		constexpr void operator()() noexcept
 		{
 			this->_destroy_all();
@@ -200,13 +199,13 @@ protected:
 	};
 
 	using node_unique_ptr = std::unique_ptr<node, destroyer>;
-	
+
 public:
 	using allocator_type = std::conditional_t<std::is_void_v<Allocator>, default_allocator, Allocator>;
 	using value_type = iterator::value_type;
 	using reference = iterator::reference;
 	using difference_type = iterator::difference_type;
-	
+
 	constexpr concurrent_flush() noexcept(noexcept(node_allocator())) = default;
 	constexpr concurrent_flush(const concurrent_flush& other) = delete;
 	constexpr concurrent_flush(concurrent_flush&& other) noexcept :
@@ -214,14 +213,14 @@ public:
 		_head(other._head.exchange(other._head.load(std::memory_order_relaxed)))
 	{
 	}
-	
+
 	explicit SHION_CONSTEXPR_ATOMIC concurrent_flush(std::initializer_list<T> list, const allocator_type& alloc)
 		requires(std::copy_constructible<T> && !std::is_same_v<Allocator, void>) :
 		_allocator(alloc)
 	{
 		this->_push_range(&_connect, std::move(list));
 	}
-	
+
 	explicit SHION_CONSTEXPR_ATOMIC concurrent_flush(std::initializer_list<T> list)
 		requires(std::copy_constructible<T> && std::is_default_constructible_v<allocator_type>)
 	{
@@ -260,7 +259,7 @@ public:
 		}
 		return *this;
 	}
-	
+
 	SHION_CONSTEXPR_ATOMIC bool empty(std::memory_order order = std::memory_order::relaxed) const noexcept
 	{
 		return _head.load(order) == nullptr;
@@ -296,19 +295,19 @@ public:
 	{
 		return static_cast<allocator_type>(_allocator);
 	}
-	
+
 	template <std::invocable<T&&> F>
 	SHION_CONSTEXPR_ATOMIC auto flush(F&& fun) noexcept(std::is_nothrow_invocable_v<F, T&&>) -> int
 	{
 		return _flush(std::forward<F>(fun), nullptr);
 	}
-	
+
 	template <std::invocable<T&&> F, typename... Args>
 	SHION_CONSTEXPR_ATOMIC auto flush_exchange(F&& fun, Args&&... args) noexcept(std::is_nothrow_invocable_v<F, T&&> && is_nothrow_push<Args...>) -> int
 	{
 		return _flush(std::forward<F>(fun), this->_new(std::forward<Args>(args)...));
 	}
-	
+
 	template <std::invocable<T&&> F, typename Range>
 		requires (std::convertible_to<std::ranges::range_reference_t<Range>, T>)
 	SHION_CONSTEXPR_ATOMIC auto flush_exchange_range(F&& fun, Range&& range) noexcept(std::is_nothrow_invocable_v<F, T&&>&& is_nothrow_push<std::ranges::range_reference_t<Range>>) -> int
@@ -320,7 +319,7 @@ public:
 	{
 		return _exchange(nullptr);
 	}
-	
+
 	template <typename... Args>
 	auto exchange(Args&&... args) -> enumerable<T&&>
 	{
@@ -338,32 +337,32 @@ public:
 	{
 		flush(noop);
 	}
-	
+
 	SHION_CONSTEXPR_ATOMIC auto begin() noexcept -> owning_iterator
 	{
 		return _pop_iterator(nullptr);
 	}
-	
+
 	template <typename... Args>
 	requires (std::constructible_from<T, Args...>)
 	SHION_CONSTEXPR_ATOMIC auto begin_exchange(Args&&... args) noexcept(is_nothrow_push<Args&&...>) -> owning_iterator
 	{
 		return this->_pop_iterator(this->_new(std::forward<Args>(args)...).release());
 	}
-	
+
 	template <std::ranges::range Range>
 		requires (std::convertible_to<std::ranges::range_reference_t<Range>, T>)
 	SHION_CONSTEXPR_ATOMIC auto begin_exchange_range(Range&& range) noexcept(is_nothrow_push<std::ranges::range_reference_t<Range>>) -> owning_iterator
 	{
 		return this->_pop_iterator(this->_new_range(std::forward<Range>(range)).release());
 	}
-	
+
 	template <size_t N>
 	SHION_CONSTEXPR_ATOMIC auto begin_exchange_range(std::array<T, N> array) noexcept(is_nothrow_push<T&&>)
 	{
 		return this->_pop_iterator(array | std::views::as_rvalue);
 	}
-	
+
 	static constexpr auto end() noexcept -> std::default_sentinel_t
 	{
 		return {};
@@ -385,19 +384,19 @@ protected:
 		
 		node_allocator* alloc;
 	};
-	
+
 	SHION_CONSTEXPR_ATOMIC auto _pop_iterator(node* new_head) noexcept -> owning_iterator
 	{
 		auto head = _head.exchange(new_head, std::memory_order_seq_cst);
 		concurrent_flush::_invert(head);
 		return owning_iterator{ _allocator, head };
 	}
-	
+
 	template <std::invocable<T&&> F>
 	SHION_CONSTEXPR_ATOMIC int _flush(F&& fun, node* new_head) noexcept(std::is_nothrow_invocable_v<F, T&&>)
 	{
 		int       count   = 0;
-		
+
 		for (auto it = this->_pop_iterator(new_head); it != std::default_sentinel; ++it)
 		{
 			++count;
@@ -405,7 +404,7 @@ protected:
 		}
 		return count;
 	}
-	
+
 	auto _exchange(node* new_head) -> enumerable<T&&>
 	{
 		for (auto it = this->_pop_iterator(new_head); it != std::default_sentinel; ++it)
@@ -413,7 +412,7 @@ protected:
 			co_yield std::move(*it);
 		}
 	}
-	
+
 	template <std::invocable<head_type&, node_unique_ptr&> Connector, typename Range>
 	SHION_CONSTEXPR_ATOMIC auto _push_range(Connector&& connector, Range&& range) noexcept(is_nothrow_push<std::ranges::range_reference_t<Range>>) -> node*
 	{
@@ -424,14 +423,14 @@ protected:
 		}
 		return nullptr;
 	}
-	
+
 	template <std::invocable<head_type&, node_unique_ptr&> Connector, typename... Args>
 	SHION_CONSTEXPR_ATOMIC auto _push(Connector&& connector, Args&&... args) noexcept(is_nothrow_push<Args&&...>) -> node*
 	{
 		auto node_handle = this->_new(std::forward<Args>(args)...); // may throw
 		return std::forward<Connector>(connector)(this->_head, node_handle);
 	}
-	
+
 	template <typename Range>
 	constexpr auto _new_range(Range&& range) noexcept(is_nothrow_push<std::ranges::range_reference_t<Range>>) -> node_unique_ptr
 	{
@@ -477,22 +476,22 @@ protected:
 		}
 		return handle.release();
 	}
-	
+
 	constexpr auto _get_allocator() noexcept -> node_allocator&
 	{
 		return _allocator;
 	}
-	
+
 	constexpr auto _get_allocator() const noexcept -> node_allocator&
 	{
 		return _allocator;
 	}
-	
+
 	constexpr auto _get_head() const noexcept -> std::atomic<node*> const&
 	{
 		return _head;
 	}
-	
+
 private:
 	SHION_NO_UNIQUE_ADDRESS node_allocator _allocator;
 	std::atomic<node*>                     _head;

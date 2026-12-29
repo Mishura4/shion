@@ -56,6 +56,11 @@ public:
 		_promise->set_value();
 	}
 };
+
+bool promise_value(test& t);
+bool promise_await(test& t);
+bool promise_lifetime(test& t);
+auto promise_cancel(test& t) -> async<bool>;
 	
 bool state_machine_generator(test& t);
 bool state_machine_coroutine(test& t);

@@ -15,6 +15,12 @@ namespace coro
 template <typename T>
 class promise_state_owner;
 
+template <typename T>
+class promise_state_accessor;
+
+template <typename T>
+using shared_promise_holder = promise_state_owner<std::shared_ptr<T>>;
+
 }
 
 namespace detail::coro
@@ -23,7 +29,30 @@ namespace detail::coro
 using namespace shion::coro;
 
 template <typename T>
-using coroutine_promise_owner = promise_state_owner<std::coroutine_handle<T>>;
+using coroutine_handle_owner = promise_state_owner<std::coroutine_handle<T>>;
+
+template <typename Reference, typename Value>
+using promise_value_t = std::conditional_t<std::is_void_v<Value>, Reference, Value>;
+
+#ifdef _WIN32
+	#pragma warning(push)
+	#pragma warning(disable: 4033)
+#endif
+template <typename T>
+auto _make_dummy_coroutine() -> T
+{
+	using promise = std::coroutine_traits<T>::promise_type;
+	if constexpr (!requires (promise p) { { p.initial_suspend() } -> std::convertible_to<std::suspend_always>; })
+	{
+		co_await std::suspend_always{};
+	}
+	SHION_ASSERT(false, "This coroutine should never be resumed, it's purpose is just to create a promise");
+	std::unreachable();
+	co_await std::suspend_never{}; // exists to create the frame
+}
+#ifdef _WIN32
+	#pragma warning(pop)
+#endif
 
 }
 
@@ -184,14 +213,14 @@ class coroutine;
 SHION_EXPORT
 struct job;
 
-SHION_EXPORT template <typename Value, template <typename> typename StateHolder = std::shared_ptr>
+SHION_EXPORT template <typename Value>
 class async_promise;
 
-SHION_EXPORT template <typename Value, typename Allocator = void, template <typename> typename StateHolder = std::shared_ptr>
+SHION_EXPORT template <typename Value, typename Allocator = void>
 class shared_promise;
 
 SHION_EXPORT template <typename T>
-concept awaitable = requires (T t) { detail::coro::co_await_resolve(static_cast<T&&>(t)); };
+concept co_awaitable = requires (T t) { detail::coro::co_await_resolve(static_cast<T&&>(t)); };
 
 namespace legacy
 {
@@ -226,13 +255,13 @@ class basic_awaitable;
  * @tparam Promise Coroutine promise type.
  * @tparam Owner The owning logic for this coroutine.
  */
-SHION_EXPORT template <typename Ref, typename Promise, template <typename> typename Owner = detail::coro::coroutine_promise_owner>
+SHION_EXPORT template <typename Ref, typename Promise, template <typename> typename Owner = detail::coro::coroutine_handle_owner>
 class basic_coroutine;
 
-}
+SHION_EXPORT template <typename Ref, typename Value = void>
+class awaitable;
 
-SHION_EXPORT using coro::basic_awaitable;
-SHION_EXPORT using coro::basic_coroutine;
+}
 
 /**
  * @brief Generic awaitable class, represents a future value that can be co_await-ed on.
@@ -263,6 +292,7 @@ SHION_EXPORT using coro::shared_promise;
 
 SHION_EXPORT template <typename Value> using promise = async_promise<Value>;
 
+SHION_EXPORT using coro::awaitable;
 SHION_EXPORT using coro::async;
 SHION_EXPORT using coro::coroutine;
 SHION_EXPORT using coro::task;
