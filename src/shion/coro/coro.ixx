@@ -42,16 +42,13 @@ import :meta;
 
 using namespace SHION_NAMESPACE ::literals;
 
-#include "coro_common.hpp"
-#include "job.hpp"
+#include "detail/_coro_base.hpp"
+#include "detail/_promise_state.hpp"
 #include "detail/_simple_promise.hpp"
-#include "detail/_async_promise.hpp"
+#include "coro_fwd.hpp"
+#include "basic_promise.hpp"
 #include "detail/_coro_promise.hpp"
+#include "job.hpp"
+#include "coroutine.hpp"
 #include "enumerator.hpp"
 #include "concurrent_flush.hpp"
-#include "detail/_shared_promise.hpp"
-#include "task.hpp"
-#include "coroutine.hpp"
-#include "promise.hpp"
-#include "awaitable.hpp"
-#include "async.hpp"

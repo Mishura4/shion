@@ -6,20 +6,12 @@
 #  include <shion/common.hpp>
 #endif
 
+
 namespace SHION_NAMESPACE
 {
 
 namespace coro
 {
-
-template <typename T>
-class promise_state_owner;
-
-template <typename T>
-class promise_state_accessor;
-
-template <typename T>
-using shared_promise_holder = promise_state_owner<std::shared_ptr<T>>;
 
 }
 
@@ -27,6 +19,12 @@ namespace detail::coro
 {
 
 using namespace shion::coro;
+
+template <typename T>
+class promise_state_owner;
+
+template <typename T>
+class promise_state_accessor;
 
 template <typename T>
 using coroutine_handle_owner = promise_state_owner<std::coroutine_handle<T>>;
@@ -54,20 +52,11 @@ auto _make_dummy_coroutine() -> T
 	#pragma warning(pop)
 #endif
 
-}
-
-}
-
-namespace SHION_NAMESPACE
-{
-
 /**
  * @brief Implementation details for internal use only.
  *
  * @attention This is only meant to be used by the library internally. Support will not be given regarding the facilities in this namespace.
  */
-namespace detail::coro
-{
 #ifdef _DOXYGEN_
 /**
  * @brief Alias for either std or std::experimental depending on compiler and library. Used by coroutine implementation.
@@ -173,9 +162,13 @@ decltype(auto) co_await_resolve(auto&& expr) {}
 template <typename T>
 using awaitable_result = decltype(co_await_resolve(std::declval<T>()).await_resume());
 
-} // namespace detail::coro
+}
 
-template <typename T>
+namespace coro
+{
+
+
+SHION_EXPORT template <typename T>
 void destroy(detail::coro::coro_handle<T>& handle)
 {
 	if (!handle)
@@ -185,7 +178,7 @@ void destroy(detail::coro::coro_handle<T>& handle)
 	std::exchange(handle, nullptr).destroy();
 }
 
-template <typename T>
+SHION_EXPORT template <typename T>
 void destroy(detail::coro::coro_handle<T>&& handle)
 {
 	if (!handle)
@@ -195,107 +188,75 @@ void destroy(detail::coro::coro_handle<T>&& handle)
 	std::exchange(handle, nullptr).destroy();
 }
 
-namespace coro
+template <typename Controller>
+class suspend_and_continue
 {
+public:
+	constexpr suspend_and_continue() = default;
 
-SHION_EXPORT template <typename Reference = void, typename Value = void>
-class async;
+	constexpr suspend_and_continue(Controller* handler) noexcept :
+		_self(handler)
+	{
+	}
+	
+	constexpr ~suspend_and_continue()
+	{
+		if (!_self)
+			return;
+		
+		if (auto awaiter = _self->release_awaiter())
+		{
+			awaiter.resume(); // terminates if it throws, intended
+		}
+	}
 
-SHION_EXPORT template <typename Reference = void, typename Value = void, typename Allocator = void>
-class task;
+	constexpr static bool await_ready() noexcept { return false; }
+	constexpr auto        await_suspend(detail::coro::coro_handle<>) noexcept -> detail::coro::coro_handle<>
+	{
+		if (auto controller = std::exchange(_self, nullptr))
+		{
+			auto awaiter = controller->release_awaiter();
+			if (awaiter != nullptr)
+			{
+				return awaiter;
+			}
+		}
+		return std::noop_coroutine();
+	}
+	constexpr static void await_resume() noexcept {}
+	constexpr static void finalize() noexcept {}
 
-SHION_EXPORT template <typename Reference = void, typename Value = void, typename Allocator = void>
-class shared_task;
+protected:
+	Controller* _self   = nullptr;
+};
 
-SHION_EXPORT template <typename Reference = void, typename Value = void>
-class coroutine;
-
-SHION_EXPORT
-struct job;
-
-SHION_EXPORT template <typename Value>
-class promise;
-
-SHION_EXPORT template <typename Value, typename Allocator = void>
-class shared_promise;
-
-SHION_EXPORT template <typename T>
-concept co_awaitable = requires (T t) { detail::coro::co_await_resolve(static_cast<T&&>(t)); };
-
-namespace legacy
+template <typename Controller>
+class final_suspend_and_continue : public suspend_and_continue<Controller>
 {
+public:
+	constexpr auto        await_suspend(detail::coro::coro_handle<> self_coroutine) noexcept -> detail::coro::coro_handle<>
+	{
+		if (auto controller = std::exchange(this->_self, nullptr))
+		{
+			on_scope_exit cleanup = [controller, &self_coroutine]() {
+				debug_print("final_suspend abandoning {:p}", (void*)controller);
+				if (controller->abandon(true))
+				{
+					debug_print("final_suspend destroying {:p}", (void*)controller);
+					destroy(self_coroutine);
+				}
+			};
 
-SHION_EXPORT template <typename Reference, typename Value = void>
-class single_promise;
-
-SHION_EXPORT template <typename Reference, typename Value = void>
-class async_single_promise;
+			auto awaiter = controller->release_awaiter();
+			if (awaiter != nullptr)
+			{
+				return awaiter;
+			}
+		}
+		return std::noop_coroutine();
+	}
+};
 
 }
 
-/**
- * @brief Generic awaitable class, represents a future value that can be co_await-ed on.
- *
- * Roughly equivalent of std::future for coroutines, with the crucial distinction that the future does not own a reference to a "shared state".
- * It holds a non-owning reference to the promise, which must be kept alive for the entire lifetime of the awaitable.
- *
- * @tparam Ref Type of the returned value
- * @tparam StateHolder Container for the promise state, for example, a shared_ptr or a coroutine_handle to a promise.
- * @see promise
-*/
-SHION_EXPORT template <typename Ref, typename StateHolder>
-class basic_awaitable;
-
-/**
- * @brief Generic coroutine type, represents a coroutine that can be co_await-ed on.
- * 
- * In practice this is just a specialization of basic_awaitable where the state holder is a coroutine handle, for convenience.
- * 
- * @tparam Ref Type of the returned value
- * @tparam Promise Coroutine promise type.
- * @tparam Owner The owning logic for this coroutine.
- */
-SHION_EXPORT template <typename Ref, typename Promise, template <typename> typename Owner = detail::coro::coroutine_handle_owner>
-class basic_coroutine;
-
-SHION_EXPORT template <typename Ref, typename Value = void>
-class awaitable;
-
-SHION_EXPORT template <typename Ref, typename Value = void, typename Awaitable = void>
-class shared_awaitable;
-
 }
-
-/**
- * @brief Generic awaitable class, represents a future value that can be co_await-ed on.
- *
- * Roughly equivalent of std::future for coroutines, with the crucial distinction that the future does not own a reference to a "shared state".
- * It holds a non-owning reference to the promise, which must be kept alive for the entire lifetime of the awaitable.
- *
- * @tparam T Type of the asynchronous value
- * @see promise
-*/
-template <typename Reference, typename Value = void>
-class async_awaitable;
-
-#ifdef SHION_CORO_TEST
-/**
- * @brief Allocation count of a certain type, for testing purposes.
- *
- * @todo Remove when coro is stable
- */
-template <typename T>
-inline int coro_alloc_count = 0;
-#endif
-
-SHION_EXPORT using namespace coro::legacy;
-
-SHION_EXPORT using coro::promise;
-SHION_EXPORT template <typename Ref, typename Value = void> using awaitable = promise<detail::coro::promise_value_t<Ref, Value>>::awaitable;
-
-SHION_EXPORT using coro::async;
-SHION_EXPORT using coro::coroutine;
-SHION_EXPORT using coro::task;
-SHION_EXPORT using coro::shared_task;
-
-} // namespace shion

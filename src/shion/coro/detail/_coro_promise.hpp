@@ -25,7 +25,7 @@ namespace coro
 {
 
 template <typename State>
-using coro_inplace_promise = promise_state_accessor<std::in_place_type_t<State>>;
+using coro_inplace_promise = detail::coro::promise_state_accessor<std::in_place_type_t<State>>;
 
 }
 
@@ -192,7 +192,6 @@ public:
 	using base::base;
 	using base::get_promise_state;
 	using typename base::value_type;
-	using awaitable = coroutine<Ref, Value>;
 
 protected:
 	using base::get_awaitable;
@@ -468,15 +467,8 @@ private:
 
 public:
 	using promise_type = Promise;
-	using base::base;
 	using owner = Owner<Promise>;
-	
-	basic_coroutine() = default;
-	basic_coroutine(basic_coroutine&&) = default;
-	basic_coroutine(basic_coroutine const&) = delete;
-
-	basic_coroutine& operator=(basic_coroutine&&) = default;
-	basic_coroutine& operator=(basic_coroutine const&) = delete;
+	using base::base;
 
 	constexpr bool done() const noexcept
 	{

@@ -49,6 +49,8 @@ public:
 };
 
 static_assert(std::same_as<coroutine<int>::reference, int&>);
+static_assert(std::movable<coroutine<int>>);
+static_assert(!std::copyable<coroutine<int>>);
 
 }
 

@@ -15,3 +15,4 @@ export import :math;
 export import :containers;
 export import :io;
 export import :coro;
+export import :async;
