@@ -3,7 +3,7 @@
   "include": [ "base.json" ],
   "configurePresets": [
     {
-      "name": "linux-base",
+      "name": "linux",
       "displayName": "Linux Base",
       "hidden": true,
       "description": "Target a Linux system.",
@@ -23,11 +23,11 @@
       }
     },
     {
-      "name": "linux-remote-base",
+      "name": "linux-remote",
       "displayName": "Linux Remote Base",
       "hidden": true,
       "description": "Target the Windows Subsystem for Linux (WSL) or a remote Linux system.",
-      "inherits": "linux-base",
+      "inherits": "linux",
       "vendor": {
         "microsoft.com/VisualStudioRemoteSettings/CMake/1.0": {
           "sourceDir": "$env{HOME}/.vs/$ms{projectDirName}",

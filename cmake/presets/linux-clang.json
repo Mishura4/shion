@@ -1,11 +1,11 @@
 {
   "version": 8,
-  "include": [ "linux-base.json " ],
+  "include": [ "linux-base.json" ],
   "configurePresets": [
     {
-      "name": "linux-clang-base",
+      "name": "linux-clang",
       "displayName": "Linux Clang Base",
-      "inherits": "linux-base",
+      "inherits": "linux",
       "description": "Target the Windows Subsystem for Linux (WSL) or a remote Linux system with the LLVM environment.",
       "cacheVariables": {
         "CMAKE_C_COMPILER": "clang",
@@ -19,14 +19,14 @@
     {
       "name": "linux-clang-debug",
       "displayName": "Linux Clang Debug",
-      "configurePreset": "linux-clang-base",
+      "configurePreset": "linux-clang",
       "description": "Target the Windows Subsystem for Linux (WSL) or a remote Linux system with the LLVM environment. (Debug)",
       "configuration": "Debug"
     },
     {
       "name": "linux-clang-release",
       "displayName": "Linux Clang Release",
-      "configurePreset": "linux-clang-base",
+      "configurePreset": "linux-clang",
       "description": "Target the Windows Subsystem for Linux (WSL) or a remote Linux system with the LLVM environment. (RelWithDebInfo)",
       "configuration": "Release"
     }

@@ -3,9 +3,9 @@
   "include": [ "linux-base.json " ],
   "configurePresets": [
     {
-      "name": "linux-gcc-base",
+      "name": "linux-gcc",
       "displayName": "Linux GCC Base",
-      "inherits": "linux-base",
+      "inherits": "linux",
       "description": "Target the Windows Subsystem for Linux (WSL) or a remote Linux system with the GNU environment.",
       "cacheVariables": {
         "CMAKE_C_COMPILER": "gcc",
@@ -17,14 +17,14 @@
     {
       "name": "linux-gcc-debug",
       "displayName": "Linux GCC Debug",
-      "configurePreset": "linux-gcc-base",
+      "configurePreset": "linux-gcc",
       "description": "Target the Windows Subsystem for Linux (WSL) or a remote Linux system with the GNU environment. (Debug)",
       "configuration": "Debug"
     },
     {
       "name": "linux-gcc-release",
       "displayName": "Linux GCC Release",
-      "configurePreset": "linux-gcc-base",
+      "configurePreset": "linux-gcc",
       "description": "Target the Windows Subsystem for Linux (WSL) or a remote Linux system with the GNU environment. (Release)",
       "configuration": "Release"
     }

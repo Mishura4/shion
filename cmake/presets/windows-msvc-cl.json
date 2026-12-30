@@ -3,20 +3,20 @@
   "include": [ "windows-base.json " ],
   "configurePresets": [
     {
-      "name": "msvc-x64",
-      "displayName": "MSVC x64 Debug",
+      "name": "windows-msvc-cl-x64",
+      "displayName": "MSVC x64",
       "description": "Target Windows (64-bit) with the Visual Studio development environment.",
-      "inherits": "windows-base",
+      "inherits": "windows",
       "architecture": {
         "value": "x64",
         "strategy": "external"
       }
     },
     {
-      "name": "msvc-x86",
+      "name": "windows-msvc-cl-x86",
       "displayName": "MSVC x86",
       "description": "Target Windows (32-bit) with the Visual Studio development environment.",
-      "inherits": "windows-base",
+      "inherits": "windows",
       "architecture": {
         "value": "x86",
         "strategy": "external"
@@ -25,45 +25,45 @@
   ],
   "buildPresets": [
     {
-      "name": "msvc-x64-debug",
+      "name": "windows-msvc-cl-x64-debug",
       "displayName": "MSVC x64 Debug",
       "description": "Target Windows (64-bit) with the Visual Studio development environment. (Debug)",
-      "configurePreset": "msvc-x64",
+      "configurePreset": "windows-msvc-cl-x64",
       "configuration": "Debug"
     },
     {
-      "name": "msvc-x64-release",
+      "name": "windows-msvc-cl-x64-release",
       "displayName": "MSVC x64 Release",
       "description": "Target Windows (64-bit) with the Visual Studio development environment. (Release)",
-      "configurePreset": "msvc-x64",
+      "configurePreset": "windows-msvc-cl-x64",
       "configuration": "Release"
     },
     {
-      "name": "msvc-x64-release-debug",
+      "name": "windows-msvc-cl-x64-release-debug",
       "displayName": "MSVC x64 Release+Debug",
       "description": "Target Windows (64-bit) with the Visual Studio development environment. (RelWithDebInfo)",
-      "configurePreset": "msvc-x64",
+      "configurePreset": "windows-msvc-cl-x64",
       "configuration": "RelWithDebInfo"
     },
     {
-      "name": "msvc-x86-debug",
+      "name": "windows-msvc-cl-x86-debug",
       "displayName": "MSVC x86 Debug",
       "description": "Target Windows (32-bit) with the Visual Studio development environment. (Debug)",
-      "configurePreset": "msvc-x86",
+      "configurePreset": "windows-msvc-cl-x86",
       "configuration": "Debug"
     },
     {
       "name": "msvc-x86-release",
       "displayName": "MSVC x86 Release",
       "description": "Target Windows (32-bit) with the Visual Studio development environment. (Release)",
-      "configurePreset": "msvc-x86",
+      "configurePreset": "windows-msvc-cl-x86",
       "configuration": "Release"
     },
     {
-      "name": "msvc-x86-release-debug",
+      "name": "windows-msvc-cl-x86-release-debug",
       "displayName": "MSVC x86 Release+Debug",
       "description": "Target Windows (32-bit) with the Visual Studio development environment. (RelWithDebInfo)",
-      "configurePreset": "msvc-x86",
+      "configurePreset": "windows-msvc-cl-x86",
       "configuration": "RelWithDebInfo"
     }
   ]

@@ -3,10 +3,10 @@
   "include": [ "windows-base.json " ],
   "configurePresets": [
     {
-      "name": "clang-cl",
+      "name": "windows-msvc-clang",
       "description": "Target Windows with the LLVM development environment.",
       "hidden": true,
-      "inherits": "windows-base",
+      "inherits": "windows",
       "cacheVariables": {
         "CMAKE_C_COMPILER": "clang-cl.exe",
         "CMAKE_CXX_COMPILER": "clang-cl.exe",
@@ -14,10 +14,10 @@
       }
     },
     {
-      "name": "clang-cl-x64",
+      "name": "windows-msvc-clang-x64",
       "displayName": "Clang-cl x64",
       "description": "Target Windows (64-bit) with the LLVM development environment.",
-      "inherits": "clang-cl",
+      "inherits": "windows-msvc-clang",
       "architecture": {
         "value": "x64",
         "strategy": "external"
@@ -26,24 +26,24 @@
   ],
   "buildPresets": [
     {
-      "name": "clang-cl-x64-debug",
+      "name": "windows-msvc-clang-x64-debug",
       "displayName": "Clang-cl x64 Debug",
       "description": "Target Windows (64-bit) with the LLVM development environment. (Debug)",
-      "configurePreset": "clang-cl-x64",
+      "configurePreset": "windows-msvc-clang-x64",
       "configuration": "Debug"
     },
     {
-      "name": "clang-cl-x64-release",
-      "displayName": "Clang-cl x64 Release",
+      "name": "windows-msvc-clang-x64-release",
+      "displayName": "windows-msvc-clang x64 Release",
       "description": "Target Windows (64-bit) with the LLVM development environment. (Release)",
-      "configurePreset": "clang-cl-x64",
+      "configurePreset": "windows-msvc-clang-x64",
       "configuration": "Release"
     },
     {
-      "name": "clang-cl-x64-release-debug",
+      "name": "windows-msvc-clang-x64-release-debug",
       "displayName": "Clang-cl x64 Release+Debug",
       "description": "Target Windows (64-bit) with the LLVM development environment. (RelWithDebInfo)",
-      "configurePreset": "clang-cl-x64",
+      "configurePreset": "windows-msvc-clang-x64",
       "configuration": "RelWithDebInfo"
     }
   ]

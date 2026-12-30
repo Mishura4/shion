@@ -3,7 +3,7 @@
   "include": [ "base.json" ],
   "configurePresets": [
     {
-      "name": "windows-base",
+      "name": "windows",
       "description": "Target Windows with the Visual Studio development environment.",
       "hidden": true,
       "inherits": "base",
