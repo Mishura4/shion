@@ -8,6 +8,12 @@ on:
       os:
         type: string
         default: windows-2025-vs2026
+      cxx:
+        type: string
+        default: cl
+      cc:
+        type: string
+        default: cl
       compiler:
         type: string
         default: vs2026
@@ -35,6 +41,12 @@ on:
       os:
         type: string
         default: windows-2025-vs2026
+      cxx:
+        type: string
+        default: cl
+      cc:
+        type: string
+        default: cl
       compiler:
         type: string
         default: vs2026
@@ -85,7 +97,7 @@ jobs:
         shell: bash
         run: |
           BUILD_TYPE="${{ inputs.build }}"
-          cmake . -B build -G "${{ inputs.generator }}" -DCMAKE_BUILD_TYPE=${{ inputs.build }} ${{ inputs.cmake-flags }}
+          cmake . -B build --preset="windows-msvc-${{ inputs.cc }}-${BUILD_TYPE@L}"
 
       - name: Build Project
         run: cmake --build build --parallel 4
