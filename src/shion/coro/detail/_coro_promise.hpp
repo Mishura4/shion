@@ -470,13 +470,6 @@ public:
 	using promise_type = Promise;
 	using base::base;
 	using owner = Owner<Promise>;
-	
-	basic_coroutine() = default;
-	basic_coroutine(basic_coroutine&&) = default;
-	basic_coroutine(basic_coroutine const&) = delete;
-
-	basic_coroutine& operator=(basic_coroutine&&) = default;
-	basic_coroutine& operator=(basic_coroutine const&) = delete;
 
 	constexpr bool done() const noexcept
 	{

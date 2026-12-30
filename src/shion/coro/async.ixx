@@ -44,6 +44,7 @@ import :coro;
 using namespace SHION_NAMESPACE ::literals;
 
 #include "detail/_shared_promise.hpp"
+#include "basic_async.hpp"
 #include "task.hpp"
 #include "promise.hpp"
 #include "async.hpp"
