@@ -14,6 +14,9 @@ on:
       cc:
         type: string
         default: cl
+      environment:
+        type: string
+        default: MSVC
       compiler:
         type: string
         default: vs2026
