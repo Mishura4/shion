@@ -48,8 +48,8 @@ jobs:
         os:
           - { name: 'Ubuntu', dist: 'ubuntu', version: 26.04 }
         compiler:
-          - { name: "g++15", cxx: g++, cc: gcc, version: 15, cmake-flags: '' }
-          - { name: "llvm22", cxx: clang++, cc: clang, version: 22, cmake-flags: '-DSHION_IMPORT_STD=off -DSHION_BUILD_MODULES=on' }
+          - { name: "g++16", cxx: g++, cc: gcc, version: 16, cmake-flags: '' }
+          - { name: "llvm23", cxx: clang++, cc: clang, version: 23, cmake-flags: '' }
         build: [ Debug ]
     name: '${{ matrix.os.name }} ${{ matrix.os.version }} ${{ matrix.arch }}'
     uses: ./.github/workflows/linux_ci.yml
