@@ -49,23 +49,8 @@ std::vector<test_suite> init() {
 	containers.make_test("concurrent flush simple", &concurrent_flush_simple);
 	containers.make_test("concurrent flush order", &concurrent_flush_order);
 	containers.make_test("concurrent flush state machine", &concurrent_flush_state_machine);
-	
-	auto& async = ret.emplace_back("Async");
-	SHION_MAKE_TEST(async, async_void);
-	SHION_MAKE_TEST(async, async_value);
-	SHION_MAKE_TEST(async, async_reference);
-	SHION_MAKE_TEST(async, async_move);
-	SHION_MAKE_TEST(async, async_callback_move);
-	SHION_MAKE_TEST(async, async_destruction);
-	SHION_MAKE_TEST(async, async_dangling);
-	SHION_MAKE_TEST(async, async_thread);
-	SHION_MAKE_TEST(async, async_await);
 
 	auto& coro = ret.emplace_back("Coro");
-	coro.make_test("promise value", &promise_value);
-	coro.make_test("promise await", &promise_await);
-	coro.make_test("promise lifetime", &promise_lifetime);
-	coro.make_test("promise cancel", &promise_cancel);
 	
 	coro.make_test("enumerator finite", &enumerator_finite);
 	coro.make_test("enumerator infinite", &enumerator_infinite);
@@ -83,16 +68,32 @@ std::vector<test_suite> init() {
 	coro.make_test("event_hook_order", &event_hook_order);
 	coro.make_test("event_hook_stress_push", &event_hook_stress_push);
 	
-	coro.make_test("task completed", &task_completed);
-	coro.make_test("task single await", &task_await);
-	coro.make_test("task is eager", &task_is_eager);
-	coro.make_test("task reawait", &task_reawait);
-	coro.make_test("task lifetime", &task_lifetime);
-	coro.make_test("task await queue", &task_awaitqueue);
-	coro.make_test("task race", &task_race);
-	coro.make_test("task abandon", &task_abandon);
-	coro.make_test("shared_task copy", &shared_task_copy);
-	coro.make_test("shared_task refcount", &shared_task_refcount);
+	auto& async = ret.emplace_back("Async");
+	SHION_MAKE_TEST(async, async_void);
+	SHION_MAKE_TEST(async, async_value);
+	SHION_MAKE_TEST(async, async_reference);
+	SHION_MAKE_TEST(async, async_move);
+	SHION_MAKE_TEST(async, async_callback_move);
+	SHION_MAKE_TEST(async, async_destruction);
+	SHION_MAKE_TEST(async, async_dangling);
+	SHION_MAKE_TEST(async, async_thread);
+	SHION_MAKE_TEST(async, async_await);
+	
+	async.make_test("promise value", &promise_value);
+	async.make_test("promise await", &promise_await);
+	async.make_test("promise lifetime", &promise_lifetime);
+	async.make_test("promise cancel", &promise_cancel);
+	
+	async.make_test("task completed", &task_completed);
+	async.make_test("task single await", &task_await);
+	async.make_test("task is eager", &task_is_eager);
+	async.make_test("task reawait", &task_reawait);
+	async.make_test("task lifetime", &task_lifetime);
+	async.make_test("task await queue", &task_awaitqueue);
+	async.make_test("task race", &task_race);
+	async.make_test("task abandon", &task_abandon);
+	async.make_test("shared_task copy", &shared_task_copy);
+	async.make_test("shared_task refcount", &shared_task_refcount);
 
 	auto& io = ret.emplace_back("I/O");
 	io.make_test("serializer_helper with fundamental types", &serializer_helper_fundamental);
