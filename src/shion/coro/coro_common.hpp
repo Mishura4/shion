@@ -13,22 +13,10 @@ namespace coro
 {
 
 SHION_EXPORT template <typename Reference = void, typename Value = void>
-class async;
-
-SHION_EXPORT template <typename Reference = void, typename Value = void, typename Allocator = void>
-class task;
-
-SHION_EXPORT template <typename Reference = void, typename Value = void>
 class coroutine;
 
 SHION_EXPORT
 struct job;
-
-SHION_EXPORT template <typename Value>
-class promise;
-
-SHION_EXPORT template <typename Value, typename Allocator = void>
-class shared_promise;
 
 SHION_EXPORT template <typename T>
 concept co_awaitable = requires (T t) { detail::coro::co_await_resolve(static_cast<T&&>(t)); };
@@ -60,11 +48,6 @@ class basic_coroutine;
 
 }
 
-SHION_EXPORT using coro::promise;
-SHION_EXPORT template <typename Ref, typename Value = void> using awaitable = promise<detail::coro::promise_value_t<Ref, Value>>::awaitable;
-
-SHION_EXPORT using coro::async;
 SHION_EXPORT using coro::coroutine;
-SHION_EXPORT using coro::task;
 
 } // namespace shion
