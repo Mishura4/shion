@@ -101,7 +101,7 @@ jobs:
         run: |
           BUILD_TYPE="${{ inputs.build }}"
           ENVIRONMENT="${{ inputs.environment }}"
-          cmake . -B build --preset="windows-${ENVIRONMENT@L}-${{ inputs.cc }}-${BUILD_TYPE@L}"
+          cmake . -B build --preset="windows-${ENVIRONMENT@L}-${{ inputs.cc }}-${{ inputs.arch }}-${BUILD_TYPE@L}"
 
       - name: Build Project
         run: cmake --build build --parallel 4

@@ -1,6 +1,6 @@
 {
   "version": 8,
-  "include": [ "windows-base.json " ],
+  "include": [ "windows-base.json" ],
   "configurePresets": [
     {
       "name": "windows-msvc-clang",
