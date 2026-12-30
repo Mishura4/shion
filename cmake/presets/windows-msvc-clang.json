@@ -22,7 +22,7 @@
         "value": "x64",
         "strategy": "external"
       }
-    },
+    }
   ],
   "buildPresets": [
     {
