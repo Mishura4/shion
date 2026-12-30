@@ -73,6 +73,7 @@ jobs:
     env:
       CXX: ${{ inputs.cxx }}-${{ inputs.cxx-ver }}
       CC: ${{ inputs.cc }}-${{ inputs.cxx-ver }}
+      BUILD_TYPE: ${{ inputs.build }}
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@v2.10.2
@@ -106,11 +107,10 @@ jobs:
       - name: Generate CMake
         shell: bash
         run: |
-          BUILD_TYPE="${{ inputs.build }}"
-          cmake . -B build --preset="linux-${{ inputs.cc }}-${BUILD_TYPE@L}" ${{ inputs.cmake-flags }}
+          cmake . -B build --preset="linux-${{ inputs.cc }}" ${{ inputs.cmake-flags }}
 
       - name: Build Project
-        run: cmake --build build --parallel 4
+        run: cmake --build build --preset="linux-${{ inputs.cc }}-${BUILD_TYPE@L}" --parallel 4
       
       - name: Package Project
         if: ${{ inputs.pack == true }}

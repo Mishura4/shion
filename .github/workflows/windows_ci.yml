@@ -76,6 +76,9 @@ jobs:
     outputs:
       artifact: ${{ steps.upload.outputs.artifact-id }}
     runs-on: ${{ inputs.os }}
+    env:
+      BUILD_ENVIRONMENT: ${{ inputs.environment }}
+      BUILD_TYPE: ${{ inputs.build }}
     steps:
       - name: Harden Runner
         uses: step-security/harden-runner@v2.10.2
@@ -99,12 +102,12 @@ jobs:
       - name: Generate CMake
         shell: bash
         run: |
-          BUILD_TYPE="${{ inputs.build }}"
-          ENVIRONMENT="${{ inputs.environment }}"
-          cmake . -B build --preset="windows-${ENVIRONMENT@L}-${{ inputs.cc }}-${{ inputs.arch }}-${BUILD_TYPE@L}"
+          cmake . -B build --preset="windows-${ENVIRONMENT@L}-${{ inputs.cc }}-${{ inputs.arch }}"
 
       - name: Build Project
-        run: cmake --build build --parallel 4
+        shell: bash
+        run: |
+          cmake --build build --preset="windows-${ENVIRONMENT@L}-${{ inputs.cc }}-${{ inputs.arch }}-${BUILD_TYPE@L}" --parallel 4
       
       - name: Package Project
         if: ${{ inputs.pack == true }}

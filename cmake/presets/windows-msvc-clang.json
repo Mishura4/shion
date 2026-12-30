@@ -34,7 +34,7 @@
     },
     {
       "name": "windows-msvc-clang-x64-release",
-      "displayName": "windows-msvc-clang x64 Release",
+      "displayName": "Clang-cl x64 Release",
       "description": "Target Windows (64-bit) with the LLVM development environment. (Release)",
       "configurePreset": "windows-msvc-clang-x64",
       "configuration": "Release"
