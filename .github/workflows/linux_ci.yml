@@ -16,7 +16,7 @@ on:
         default: gcc
       cxx-ver:
         type: number
-        default: 15
+        default: 16
       build:
         type: string
         default: Debug
@@ -49,7 +49,7 @@ on:
         default: gcc
       cxx-ver:
         type: number
-        default: 15
+        default: 16
       build:
         type: choice
         default: Debug
