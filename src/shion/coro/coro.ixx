@@ -53,5 +53,4 @@ using namespace SHION_NAMESPACE ::literals;
 #include "task.hpp"
 #include "coroutine.hpp"
 #include "promise.hpp"
-#include "awaitable.hpp"
 #include "async.hpp"

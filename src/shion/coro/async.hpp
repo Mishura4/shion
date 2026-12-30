@@ -71,6 +71,28 @@ private:
 		}
 	};
 
+	/**
+	 * Workaround GCC bug on 16.2:
+	 * ``` In file included from /home/miuna/.vs/shion/src/shion/coro/coro.ixx:45,
+                 from /home/miuna/.vs/shion/src/shion/shion.ixx:17,
+of module shion, imported at /home/miuna/.vs/shion/src/tests/async/async.cpp:32:
+/home/miuna/.vs/shion/src/shion/coro/coro_common.hpp: In instantiation of ‘T shion::detail::coro::_make_dummy_coroutine@shion() [with T = shion::coro::async@shion<>]’:
+/home/miuna/.vs/shion/src/shion/coro/async.hpp:106:95:   required from ‘shion::coro::async@shion<Reference, Value>::async(Fun&&, Args&& ...) [with Fun = shion::tests::async_void(test@shion.tests&)::<lambda(auto:1)>; Args = {}; Reference = void; Value = void]’
+  106 |         explicit async(Fun &&fun, Args&&... args) : async{ detail::coro::_make_dummy_coroutine<async>() }
+      |                                                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~
+/home/miuna/.vs/shion/src/tests/async/async.cpp:43:3:   required from here
+   43 |         }};
+      |          ^
+/home/miuna/.vs/shion/src/shion/coro/coro_common.hpp:52:1: error: redefinition of ‘struct shion::detail::coro::_ZN5shion6detail4coroW5shion21_make_dummy_coroutineINS_4coroS2_5asyncIvvEEEET_v.Frame’
+   52 | }
+      | ^
+/home/miuna/.vs/shion/src/shion/coro/coro_common.hpp:52:1: error: trying to finish struct, but kicked out due to previous parse errors
+```
+	 */
+	explicit async(std::in_place_t) : async{ detail::coro::_make_dummy_coroutine<async>() }
+	{
+	}
+
 public:
 	/**
 	 * @brief Construct an async object wrapping an object method, the call is made immediately by forwarding to <a href="https://en.cppreference.com/w/cpp/utility/functional/invoke">std::invoke</a> and can be awaited later to retrieve the result.
@@ -83,7 +105,7 @@ public:
 #ifndef _DOXYGEN_
 	requires std::invocable<Fun, Obj, Args..., callback_signature>
 #endif
-	explicit async(Obj &&obj, Fun &&fun, Args&&... args) : async{ detail::coro::_make_dummy_coroutine<async>() }
+	explicit async(Obj &&obj, Fun &&fun, Args&&... args) : async{ std::in_place }
 	{
 		std::invoke(
 			std::forward<Fun>(fun),
@@ -103,7 +125,7 @@ public:
 #ifndef _DOXYGEN_
 	requires std::invocable<Fun, Args..., callback_signature>
 #endif
-	explicit async(Fun &&fun, Args&&... args) : async{ detail::coro::_make_dummy_coroutine<async>() }
+	explicit async(Fun &&fun, Args&&... args) : async{ std::in_place }
 	{
 		std::invoke(
 			std::forward<Fun>(fun),
