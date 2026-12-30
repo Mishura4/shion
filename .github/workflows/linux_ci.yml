@@ -107,11 +107,11 @@ jobs:
       - name: Generate CMake
         shell: bash
         run: |
-          cmake . -B build --preset="linux-${{ inputs.cc }}" ${{ inputs.cmake-flags }}
+          cmake . -B build --preset="linux-${{ inputs.cc }}" ${{ inputs.cmake-flags }} -DCMAKE_C_COMPILER="$CC" -DCMAKE_CXX_COMPILER="$CXX"
 
       - name: Build Project
         run: cmake --build build --preset="linux-${{ inputs.cc }}-${BUILD_TYPE@L}" --parallel 4
-      
+
       - name: Package Project
         if: ${{ inputs.pack == true }}
         run: cmake --install build --prefix=build/pack

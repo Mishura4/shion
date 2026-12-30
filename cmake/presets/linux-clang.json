@@ -7,9 +7,11 @@
       "displayName": "Linux Clang Base",
       "inherits": "linux",
       "description": "Target the Windows Subsystem for Linux (WSL) or a remote Linux system with the LLVM environment.",
+      "environment": {
+        "CXX": "clang++",
+        "CC": "clang"
+      },
       "cacheVariables": {
-        "CMAKE_C_COMPILER": "clang",
-        "CMAKE_CXX_COMPILER": "clang++",
         "CMAKE_CXX_FLAGS": "-stdlib=libc++",
         "CMAKE_EXE_LINKER_FLAGS": "-lc++abi"
       }
