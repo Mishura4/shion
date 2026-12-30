@@ -77,9 +77,14 @@ std::basic_ostream<char>& shion::cdbg = shion::dcout_impl;
 
 #else
 
-std::basic_ostream<char>& shion::cdbg = std::cerr;
+std::basic_ostream<char>& SHION_API shion::cdbg = std::cerr;
 
 #endif
+
+std::basic_ostream<char>& shion::get_cdbg()
+{
+	return shion::cdbg;
+}
 
 namespace SHION_NAMESPACE
 {

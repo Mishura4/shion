@@ -66,7 +66,7 @@ enum state_flags {
 namespace detail::coro
 {
 
-class atomic_continuation_controller : public simple_continuation_controller
+class SHION_API atomic_continuation_controller : public simple_continuation_controller
 {
 protected:
 	using flags = detail::coro::state_flags;

@@ -29,7 +29,8 @@ consteval bool is_ordinary_literal_encoding_utf8() noexcept
 
 }
 
-SHION_EXPORT extern std::basic_ostream<char>& cdbg;
+SHION_EXPORT extern SHION_API std::basic_ostream<char>& cdbg; // broken on clang-cl: https://github.com/llvm/llvm-project/issues/173997 
+SHION_EXPORT SHION_API std::basic_ostream<char>& get_cdbg(); // workaround
 
 template <typename CharT, typename... Args>
 class basic_src_format_string
@@ -72,7 +73,7 @@ using src_format_string = basic_src_format_string<char, Args...>;
 namespace detail
 {
 
-void src_print_impl(std::ostream& stream, std::source_location loc, std::string_view fmt, std::format_args args);
+void SHION_API src_print_impl(std::ostream& stream, std::source_location loc, std::string_view fmt, std::format_args args);
 
 }
 
@@ -114,7 +115,12 @@ void debug_print(
 )
 {
 #if SHION_DEBUG
-	return detail::src_print_impl(cdbg, fmt.get_loc(), fmt.get_fmt().get(), std::make_format_args(args...));
+	#if SHION_MSVC && SHION_SHARED && defined(__clang__)
+	auto& stream = get_cdbg();
+	#else
+	auto& stream = cdbg;
+	#endif
+	return detail::src_print_impl(stream, fmt.get_loc(), fmt.get_fmt().get(), std::make_format_args(args...));
 #endif
 }
 

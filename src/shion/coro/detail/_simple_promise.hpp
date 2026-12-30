@@ -101,7 +101,7 @@ public:
 namespace detail::coro
 {
 
-class simple_continuation_controller
+class SHION_API simple_continuation_controller
 {
 public:
 	/**
