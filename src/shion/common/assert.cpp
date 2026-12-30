@@ -30,7 +30,7 @@ namespace
 {
 
 #if SHION_MSVC
-auto towstring(std::string_view in) -> std::wstring
+[[maybe_unused]] auto towstring(std::string_view in)-> std::wstring
 {
 	std::wstring str;
 
@@ -43,7 +43,7 @@ auto towstring(std::string_view in) -> std::wstring
 	return str;
 }
 
-auto tostring(std::wstring_view in) -> std::string
+[[maybe_unused]] auto tostring(std::wstring_view in) -> std::string
 {
 	std::string str;
 
@@ -57,7 +57,7 @@ auto tostring(std::wstring_view in) -> std::string
 }
 #endif
 
-auto tostring(std::string_view in) -> std::string
+[[maybe_unused]] auto tostring(std::string_view in) -> std::string
 {
 	return std::string{in};
 }

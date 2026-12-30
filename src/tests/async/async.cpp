@@ -126,27 +126,27 @@ auto tests::async_await(test& t) -> async<bool>
 
 bool tests::async_dangling(test& t)
 {
-	/*
-	using inc = incrementer<__COUNTER__>;
+	bool success = false;
 	std::promise<void> promise;
 	std::future<void>  future = promise.get_future();
 	std::jthread       thread;
 	{
-		auto async = shion::async<inc>{
-			[&thread, p = std::move(promise)](std::invocable<inc> auto callback) mutable -> void
+		auto async = shion::async<int>{
+			[&thread, p = std::move(promise), &success](std::invocable<int> auto callback) mutable -> void
 			{
-				thread = std::jthread([cb = std::move(callback), p = std::move(p)]() mutable {
-					std::this_thread::sleep_for(2s);
-					cb(inc{});
+				thread = std::jthread([cb = std::move(callback), p = std::move(p), &success]() mutable {
 					p.set_value_at_thread_exit();
+					std::this_thread::sleep_for(100ms);
+					// Async is gone, should silently do nothing.
+					cb(42);
+					success = true;
 				});
 			}
 		};
 	}
-	auto result = future.wait_for(4s);
+	auto result = future.wait_for(400ms);
 	TEST_ASSERT(t, result == std::future_status::ready);
-	TEST_ASSERT(t, inc::incremented == inc::decremented);
-	*/
+	TEST_ASSERT(t, success);
 	return true;
 }
 

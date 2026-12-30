@@ -80,7 +80,6 @@ public:
 	template <typename Cast = propagate_accessor, typename Self>
 	constexpr auto get_awaitable(this Self&& self) -> decltype(auto)
 	{
-		using me = std::remove_cvref_t<Self>;
 		using awaitable_type = typename std::remove_cvref_t<Self>::awaitable;
 		if constexpr (requires (Controller controller, basic_promise self)
 		{

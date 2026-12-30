@@ -2,6 +2,11 @@ cmake_minimum_required(VERSION 3.31)
 
 project(shion LANGUAGES CXX)
 
+if (MSVC)
+	# this has to be done here, for the std module
+	add_compile_options(-D_CRT_SECURE_NO_WARNINGS=1)
+endif ()
+
 include(cmake/AddStdModule.cmake)
 
 option(SHION_BUILD_MODULES "Whether to build the library as a module" on)
@@ -29,10 +34,12 @@ else ()
 endif ()
 
 if (SHION_USE_CMAKE_IMPORT_STD)
-	cmake_minimum_required(VERSION 3.30 FATAL_ERROR)
+	cmake_minimum_required(VERSION 4.3 FATAL_ERROR)
 
 	set(CMAKE_CXX_MODULE_STD 1)
 endif ()
+
+cmake_policy(SET CMP0177 NEW)
 
 if ("${CMAKE_CXX_COMPILER_ID}" STREQUAL "Clang")
 	set(CLANG true)
