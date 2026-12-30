@@ -126,10 +126,7 @@ public:
 
 	bool abandon([[maybe_unused]] bool is_final_suspend) noexcept
 	{
-		auto previous = state.fetch_or(
-			static_cast<unsigned char>(is_final_suspend ? flags::sf_done : flags::sf_broken),
-			std::memory_order_relaxed
-		);
+		auto previous = state.fetch_or(is_final_suspend ? flags::sf_done : flags::sf_broken, std::memory_order_relaxed);
 		return (previous & (sf_done | sf_broken)) != 0;
 	}
 
@@ -223,7 +220,7 @@ public:
 namespace detail::coro
 {
 
-template <typename T, typename Promise>
+template <typename T, typename Promise = async_coro_promise<T, void>>
 class async_callback : promise_state_owner<std::coroutine_handle<Promise>>
 {
 private:
@@ -255,67 +252,6 @@ public:
 	void operator()() const
 	{
 		this->get_promise_state().emplace_value();
-	}
-};
-
-/**
- * @class basic_async async.h coro/async.h
- * @brief A co_await-able object handling an async operation in conjunction with the caller.
- *
- * This type can be used as a coroutine or as a wrapper for an asynchronous function. In both cases the operation will start immediately and can be awaited later to retrive the result.
- */
-template < typename Reference, typename Promise>
-class basic_async : public basic_coroutine<
-	Reference, Promise
->
-{
-	using base = basic_coroutine<Reference, Promise>;
-	using value_t = typename Promise::value_type;
-	using callback_t = detail::coro::async_callback<Reference, Promise>;
-	using callback_signature = callback_t::signature;
-
-public:
-	using typename base::promise_type;
-	using base::base;
-
-	/**
-	 * @brief Construct an async object wrapping an object method, the call is made immediately by forwarding to <a href="https://en.cppreference.com/w/cpp/utility/functional/invoke">std::invoke</a> and can be awaited later to retrieve the result.
-	 *
-	 * @param obj The object to call the method on
-	 * @param fun The method of the object to call. Its last parameter must be a callback taking a parameter of type R
-	 * @param args Parameters to pass to the method, excluding the callback
-	 */
-	template <typename Obj, typename Fun, typename... Args>
-#ifndef _DOXYGEN_
-	requires std::invocable<Fun, Obj, Args..., callback_signature>
-#endif
-	explicit basic_async(Obj &&obj, Fun &&fun, Args&&... args) : basic_async{ detail::coro::_make_dummy_coroutine<basic_async>() }
-	{
-		std::invoke(
-			std::forward<Fun>(fun),
-			std::forward<Obj>(obj),
-			std::forward<Args>(args)...,
-			callback_t{ this->get_coroutine_handle() }
-		);
-	}
-
-	/**
-	 * @brief Construct an async object wrapping an invokeable object, the call is made immediately by forwarding to <a href="https://en.cppreference.com/w/cpp/utility/functional/invoke">std::invoke</a> and can be awaited later to retrieve the result.
-	 *
-	 * @param fun The object to call using <a href="https://en.cppreference.com/w/cpp/utility/functional/invoke">std::invoke</a>. Its last parameter must be a callable taking a parameter of type R
-	 * @param args Parameters to pass to the object, excluding the callback
-	 */
-	template <typename Fun, typename... Args>
-#ifndef _DOXYGEN_
-	requires std::invocable<Fun, Args..., callback_signature>
-#endif
-	explicit basic_async(Fun &&fun, Args&&... args) : basic_async{ detail::coro::_make_dummy_coroutine<basic_async>() }
-	{
-		std::invoke(
-			std::forward<Fun>(fun),
-			std::forward<Args>(args)...,
-			callback_t{ this->get_coroutine_handle() }
-		);
 	}
 };
 

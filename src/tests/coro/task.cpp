@@ -249,7 +249,7 @@ auto tests::shared_task_copy(test& t) -> async<bool>
 	auto foo = []() -> async<int> {
 		co_return 42;
 	}();
-	coro::task<int> shared_1 = share(std::move(foo));
+	coro::shared_task<int> shared_1 = share(std::move(foo));
 	auto shared_2 = shared_1;
 	TEST_CO_ASSERT(t, co_await shared_1 == 42);
 	TEST_CO_ASSERT(t, co_await shared_2 == 42);
@@ -261,12 +261,12 @@ auto tests::shared_task_copy(test& t) -> async<bool>
 auto tests::shared_task_refcount(test& t) -> async<bool>
 {
 	int counter = 0;
-	auto foo = [](raii_tracker) -> coro::task<int> {
+	auto foo = [](raii_tracker) -> coro::shared_task<int> {
 		co_return 42;
 	}(raii_tracker(counter));
 	debug_print("foo created: {:p}", (void*)(&foo));
 	TEST_CO_ASSERT(t, counter == 1);
-	coro::task<int> shared_1 = std::move(foo);
+	coro::shared_task<int> shared_1 = std::move(foo);
 	debug_print("shared_1 created: {:p}", (void*)(&shared_1));
 	TEST_CO_ASSERT(t, counter == 1);
 	/*
