@@ -51,6 +51,7 @@ bool tests::concurrent_flush_order(test& t)
 	concurrent_flush<int> flush;
 	int step = 0;
 
+	bool success = false;
 	flush.push(first);
 	flush.push(second);
 	flush.flush([&](int val) {
