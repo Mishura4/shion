@@ -102,12 +102,12 @@ jobs:
       - name: Generate CMake
         shell: bash
         run: |
-          cmake . -B build --preset="windows-${ENVIRONMENT@L}-${{ inputs.cc }}-${{ inputs.arch }}"
+          cmake . -B build --preset="windows-${BUILD_ENVIRONMENT@L}-${{ inputs.cc }}-${{ inputs.arch }}"
 
       - name: Build Project
         shell: bash
         run: |
-          cmake --build build --preset="windows-${ENVIRONMENT@L}-${{ inputs.cc }}-${{ inputs.arch }}-${BUILD_TYPE@L}" --parallel 4
+          cmake --build build --preset="windows-${BUILD_ENVIRONMENT@L}-${{ inputs.cc }}-${{ inputs.arch }}-${BUILD_TYPE@L}" --parallel 4
       
       - name: Package Project
         if: ${{ inputs.pack == true }}
