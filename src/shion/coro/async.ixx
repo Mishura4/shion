@@ -28,6 +28,7 @@ module;
 #include <type_traits>
 #include <utility>
 #include <variant>
+#include <filesystem>
 #endif
 
 export module shion:async;
@@ -43,6 +44,8 @@ import :coro;
 
 using namespace SHION_NAMESPACE ::literals;
 
+#include "async_fwd.hpp"
+#include "detail/_async_promise.hpp"
 #include "detail/_shared_promise.hpp"
 #include "detail/_basic_async.hpp"
 #include "task.hpp"

@@ -16,6 +16,65 @@
 namespace SHION_NAMESPACE
 {
 
+namespace coro
+{
+
+SHION_EXPORT template <typename Reference, typename Value = void>
+class async_coro_promise : public basic_coro_promise<detail::coro::atomic_continuation_controller, Reference, Value>
+{
+	using base = basic_coro_promise<detail::coro::atomic_continuation_controller, Reference, Value>;
+
+public:
+	using awaitable = async<Reference, Value>;
+	
+	using base::base;
+	using base::operator=;
+
+	constexpr static auto initial_suspend() -> std::suspend_never { return {}; }
+};
+
+}
+
+namespace detail::coro
+{
+
+template <typename T, typename Promise = async_coro_promise<T, void>>
+class async_callback : promise_state_owner<std::coroutine_handle<Promise>>
+{
+private:
+	using handle_type = std::coroutine_handle<Promise>;
+	using base = promise_state_owner<handle_type>;
+
+public:
+	using signature = void(T);
+	using base::base;
+
+	template <std::convertible_to<T> U>
+	void operator()(U&& value) const
+	{
+		this->get_promise_state().emplace_value(std::forward<U>(value));
+	}
+};
+
+template <typename Promise>
+class async_callback<void, Promise> : promise_state_owner<std::coroutine_handle<Promise>>
+{
+private:
+	using handle_type = std::coroutine_handle<Promise>;
+	using base = promise_state_owner<handle_type>;
+
+public:
+	using signature = void();
+	using base::base;
+
+	void operator()() const
+	{
+		this->get_promise_state().emplace_value();
+	}
+};
+
+}
+
 namespace detail::coro
 {
 
@@ -40,14 +99,14 @@ class basic_async : public basic_coroutine<
 	 * ``` In file included from /home/miuna/.vs/shion/src/shion/coro/coro.ixx:45,
                  from /home/miuna/.vs/shion/src/shion/shion.ixx:17,
 of module shion, imported at /home/miuna/.vs/shion/src/tests/async/async.cpp:32:
-/home/miuna/.vs/shion/src/shion/coro/coro_common.hpp: In instantiation of ‘T shion::detail::coro::_make_dummy_coroutine@shion() [with T = shion::coro::async@shion<>]’:
-/home/miuna/.vs/shion/src/shion/coro/async.hpp:106:95:   required from ‘shion::coro::async@shion<Reference, Value>::async(Fun&&, Args&& ...) [with Fun = shion::tests::async_void(test@shion.tests&)::<lambda(auto:1)>; Args = {}; Reference = void; Value = void]’
+/home/miuna/.vs/shion/src/shion/coro/coro_common.hpp: In instantiation of 'T shion::detail::coro::_make_dummy_coroutine@shion() [with T = shion::coro::async@shion<>]':
+/home/miuna/.vs/shion/src/shion/coro/async.hpp:106:95:   required from 'shion::coro::async@shion<Reference, Value>::async(Fun&&, Args&& ...) [with Fun = shion::tests::async_void(test@shion.tests&)::<lambda(auto:1)>; Args = {}; Reference = void; Value = void]'
   106 |         explicit async(Fun &&fun, Args&&... args) : async{ detail::coro::_make_dummy_coroutine<async>() }
       |                                                            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^~
 /home/miuna/.vs/shion/src/tests/async/async.cpp:43:3:   required from here
    43 |         }};
       |          ^
-/home/miuna/.vs/shion/src/shion/coro/coro_common.hpp:52:1: error: redefinition of ‘struct shion::detail::coro::_ZN5shion6detail4coroW5shion21_make_dummy_coroutineINS_4coroS2_5asyncIvvEEEET_v.Frame’
+/home/miuna/.vs/shion/src/shion/coro/coro_common.hpp:52:1: error: redefinition of 'struct shion::detail::coro::_ZN5shion6detail4coroW5shion21_make_dummy_coroutineINS_4coroS2_5asyncIvvEEEET_v.Frame'
    52 | }
       | ^
 /home/miuna/.vs/shion/src/shion/coro/coro_common.hpp:52:1: error: trying to finish struct, but kicked out due to previous parse errors

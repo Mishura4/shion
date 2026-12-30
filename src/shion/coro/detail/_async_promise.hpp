@@ -60,7 +60,13 @@ enum state_flags {
 	sf_broken = 0b0010000
 };
 
-class atomic_continuation_controller : protected simple_continuation_controller
+}
+
+
+namespace detail::coro
+{
+
+class atomic_continuation_controller : public simple_continuation_controller
 {
 protected:
 	using flags = detail::coro::state_flags;
@@ -173,7 +179,10 @@ public:
 					}
 					else
 					{
-						SHION_ASSERT(handle, "we have awaited in flags but no awaiter, something went very wrong");
+						assert_failure_handler{std::source_location::current()}
+						("handle", "awaitable is marked as awaited but has no awaiter, something went very wrong");
+						// SHION_ASSERT(handle, "we have awaited in flags but no awaiter, something went very wrong");
+						// ^ crashes gcc 16.2
 					}
 				}
 			}
@@ -193,65 +202,6 @@ public:
 	constexpr auto acquire_set_value(auto&&...) -> set_value<Resume>
 	{
 		return { this };
-	}
-};
-
-}
-
-namespace coro
-{
-
-SHION_EXPORT template <typename Reference, typename Value = void>
-class async_coro_promise : public basic_coro_promise<detail::coro::atomic_continuation_controller, Reference, Value>
-{
-	using base = basic_coro_promise<detail::coro::atomic_continuation_controller, Reference, Value>;
-
-public:
-	using awaitable = async<Reference, Value>;
-	
-	using base::base;
-	using base::operator=;
-
-	constexpr static auto initial_suspend() -> std::suspend_never { return {}; }
-};
-
-}
-
-namespace detail::coro
-{
-
-template <typename T, typename Promise = async_coro_promise<T, void>>
-class async_callback : promise_state_owner<std::coroutine_handle<Promise>>
-{
-private:
-	using handle_type = std::coroutine_handle<Promise>;
-	using base = promise_state_owner<handle_type>;
-
-public:
-	using signature = void(T);
-	using base::base;
-
-	template <std::convertible_to<T> U>
-	void operator()(U&& value) const
-	{
-		this->get_promise_state().emplace_value(std::forward<U>(value));
-	}
-};
-
-template <typename Promise>
-class async_callback<void, Promise> : promise_state_owner<std::coroutine_handle<Promise>>
-{
-private:
-	using handle_type = std::coroutine_handle<Promise>;
-	using base = promise_state_owner<handle_type>;
-
-public:
-	using signature = void();
-	using base::base;
-
-	void operator()() const
-	{
-		this->get_promise_state().emplace_value();
 	}
 };
 
