@@ -42,6 +42,7 @@ import :meta;
 
 using namespace SHION_NAMESPACE ::literals;
 
+#include "detail/_coro_base.hpp"
 #include "coro_common.hpp"
 #include "job.hpp"
 #include "detail/_simple_promise.hpp"
