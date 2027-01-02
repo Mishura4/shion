@@ -16,6 +16,9 @@ SHION_EXPORT namespace SHION_NAMESPACE
 inline namespace aliases
 {
 
+inline namespace integers
+{
+
 using schar = signed char;
 using uchar = unsigned char;
 using byte = std::byte;
@@ -45,6 +48,10 @@ using intptr = std::intptr_t;
 
 using size_t = std::size_t;
 
+using ssize_t = std::ptrdiff_t;
+
+}
+
 using app_clock = std::chrono::steady_clock;
 using app_time = app_clock::time_point;
 using app_duration = app_clock::duration;
@@ -52,8 +59,6 @@ using app_duration = app_clock::duration;
 using wall_clock = std::chrono::system_clock;
 using wall_time = wall_clock::time_point;
 using wall_duration = wall_clock::duration;
-
-using ssize_t = std::ptrdiff_t;
 
 }
 

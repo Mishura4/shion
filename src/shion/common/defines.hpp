@@ -1,9 +1,6 @@
 #ifndef SHION_BASE_H_
 #define SHION_BASE_H_
 
-
-
-
 // ------------- Config -------------
 #ifndef SHION_BUILDING_MODULES
 #	define SHION_BUILDING_MODULES 0
@@ -33,6 +30,10 @@
 #	define SHION_IMPORT_STD 0
 #endif
 
+#ifndef SHION_EXTERN_MODULES
+#	define SHION_EXTERN_MODULES 0
+#endif
+
 // ------------- Internals -------------
 #if SHION_SHARED
 #	if defined(_WIN32)
@@ -51,23 +52,19 @@
 #	endif /* _WIN32 */
 #endif /* SHION_SHARED */
 
+#ifndef SHION_API
+#	define SHION_API
+#endif /* SHION_API */
+
 #if SHION_BUILDING_LIBRARY
 #	ifndef SHION_IMPORT_STD
 #		define SHION_IMPORT_STD 0
 #	endif
 #endif /* SHION_BUILDING_LIBRARY */
 
-#ifndef SHION_API
-#	define SHION_API
-#endif /* SHION_API */
-
 #ifndef SHION_PRIVATE_API
 #	define SHION_PRIVATE_API
 #endif /* SHION_PRIVATE_API */
-
-#ifndef SHION_EXPORT_API
-#define SHION_EXPORT_API inline
-#endif
 
 #ifndef SHION_EXPORT
 #	define SHION_EXPORT
@@ -137,10 +134,6 @@
 #endif
 #ifndef SHION_CORORETURN
 #	define SHION_CORORETURN
-#endif
-
-#ifndef SHION_EXTERN_MODULES
-#	define SHION_EXTERN_MODULES 0
 #endif
 
 #if defined(__INTELLISENSE__) and __INTELLISENSE__

@@ -58,9 +58,6 @@ set(SHION_STATIC_LIBRARY ${SHION_BUILD_STATIC} CACHE BOOL "Whether to build shio
 set(SHION_MODULE_LIBRARY ${SHION_BUILD_MODULES} CACHE BOOL "Whether to build shion as a module library")
 set(SHION_SHARED_LIBRARY ${BUILD_SHARED_LIBS} CACHE BOOL "Whether to build shion as a shared library")
 
-set(SHION_SHARED_LIBRARY off)
-set(SHION_STATIC_LIBRARY on)
-
 add_library(shion_public_options INTERFACE EXCLUDE_FROM_ALL)
 add_library(shion_build_options INTERFACE EXCLUDE_FROM_ALL)
 
