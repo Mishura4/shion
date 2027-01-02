@@ -154,7 +154,7 @@ public:
 	void set_time_formatter(std::nullptr_t) noexcept;
 
 private:
-	void _log(std::string_view msg, std::string_view type_str, std::string_view time);
+	void _log(std::string_view msg, log_mask type, std::string_view type_str, std::string_view time);
 
 	template <typename T>
 	using formatter = std::optional<std::function<T>>;

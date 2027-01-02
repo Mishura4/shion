@@ -67,7 +67,7 @@ void logger::log(log_mask type, std::string_view msg) {
 		time_str = _time_formatter->operator()(wall_clock::now());
 	}
 
-	_log(msg, type_sv, time_str);
+	_log(msg, type, type_sv, time_str);
 }
 
 void logger::set_log_type_formatter(std::function<std::string(log_mask)> fun) {
@@ -86,10 +86,13 @@ void logger::set_time_formatter(std::nullptr_t) noexcept {
 	_time_formatter.emplace(nullptr);
 }
 
-void logger::_log(std::string_view msg, std::string_view type_str, std::string_view time) {
-	if (std::holds_alternative<std::vector<logger*>>(_out)) {
-		for (logger *l : std::get<std::vector<logger*>>(_out)) {
-			l->_log(msg, type_str, time);
+void logger::_log(std::string_view msg, log_mask type, std::string_view type_str, std::string_view time) {
+	if (!enabled(type))
+		return;
+	
+	if (auto* pointers = std::get_if<std::vector<logger*>>(&_out)) {
+		for (logger *l : *pointers) {
+			l->_log(msg, type, type_str, time);
 		}
 		return;
 	}
